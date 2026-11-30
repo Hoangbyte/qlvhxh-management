@@ -68,6 +68,7 @@ documentsRouter.get("/:id", async (req, res, next) => {
     const data = await sprint1Service.getDocumentDetail({
       auth: req.auth,
       documentId: req.params.id,
+      ip: req.ip,
     });
     return sendSuccess(res, data);
   } catch (error) {
