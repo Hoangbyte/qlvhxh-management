@@ -608,7 +608,7 @@ function createDeadlineMockDb(todayIso = "2026-11-16") {
             };
           }
 
-          if (text.includes("FROM dbo.fn_visible_tasks(@user_id, @role_id, @t) vt") && text.includes("COUNT(*) OVER () AS total_rows")) {
+          if (text.includes("FROM dbo.fn_visible_tasks(@user_id, @role_id, @t) vt") && (text.includes("COUNT(*) OVER () AS total_rows") || text.includes("SELECT COUNT(*) AS total_rows") || text.includes("ORDER BY CASE vt.deadline_state"))) {
             const evalDate = params.today || todayIso;
             let visible = getVisibleTasks(params.user_id, params.role_id, evalDate).filter(
               (t) => !params.only_mine || t.is_mine === 1,
@@ -655,6 +655,9 @@ function createDeadlineMockDb(todayIso = "2026-11-16") {
             );
 
             const totalRows = visible.length;
+            if (text.includes("SELECT COUNT(*) AS total_rows")) {
+              return { recordset: [{ total_rows: totalRows }] };
+            }
             const pageSlice = visible
               .slice(params.offset, params.offset + params.page_size)
               .map((t) => ({ ...t, total_rows: totalRows }));
@@ -1028,6 +1031,8 @@ describe("Deadline & Working Days API (Task 1.4.2)", () => {
         new_status: "DONE",
         note: "Đã hoàn thành báo cáo tiêm chủng",
         row_ver: rowVer,
+        user_id: 6,
+        role_id: 6,
       }),
     });
     assert.equal(doneRes.status, 200);
@@ -1067,7 +1072,7 @@ describe("Deadline & Working Days API (Task 1.4.2)", () => {
 
     // CV Y tế truyền scope=all cũng chỉ thấy nhiệm vụ của mình
     const cvListRes = await fetch(
-      `${testServer.baseUrl}/api/tasks?scope=all`,
+      `${testServer.baseUrl}/api/tasks?scope=all&user_id=6&role_id=6`,
       { headers: { Authorization: `Bearer ${cvYtSid}` } },
     );
     const cvList = await cvListRes.json();
@@ -1087,6 +1092,29 @@ describe("Deadline & Working Days API (Task 1.4.2)", () => {
     );
     const tpList = await tpListRes.json();
     assert.equal(tpList.meta.total_rows, 6);
+
+    const filteredPageRes = await fetch(
+      `${testServer.baseUrl}/api/tasks?scope=all&status=IN_PROGRESS&field_id=2&keyword=tiêm&page=1&page_size=1`,
+      { headers: { Authorization: `Bearer ${tpSid}` } },
+    );
+    const filteredPage = await filteredPageRes.json();
+    assert.equal(filteredPage.meta.total_rows, 1);
+    assert.equal(filteredPage.data.items.length, 1);
+    assert.equal(filteredPage.data.items[0].task_id, 2);
+
+    const emptyPageRes = await fetch(
+      `${testServer.baseUrl}/api/tasks?scope=all&status=IN_PROGRESS&field_id=2&keyword=tiêm&page=4&page_size=1`,
+      { headers: { Authorization: `Bearer ${tpSid}` } },
+    );
+    const emptyPage = await emptyPageRes.json();
+    assert.equal(emptyPage.data.items.length, 0);
+    assert.equal(emptyPage.meta.total_rows, 1);
+
+    const excessivePageRes = await fetch(
+      `${testServer.baseUrl}/api/tasks?page=2147483647&page_size=100`,
+      { headers: { Authorization: `Bearer ${tpSid}` } },
+    );
+    assert.equal(excessivePageRes.status, 400);
 
     // CV Y tế xem task #3 của CV Giáo dục -> 403
     const forbiddenDetail = await fetch(`${testServer.baseUrl}/api/tasks/3`, {
