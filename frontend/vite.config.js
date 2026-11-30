@@ -6,6 +6,7 @@ export default defineConfig({
       input: {
         main: "index.html",
         sprintDemo: "sprint-1-demo.html",
+        connectionCheck: "connection-check.html",
       },
     },
   },

@@ -118,8 +118,8 @@ body,main,aside,.demo{color:#111827}.mu,.pn .mu,.row .mu,.cell span,.lg .mu{colo
 </head>
 <body>
 <div id="app"></div><div id="toast" role="status"></div>
-<script>
-/* Hôm nay, thông báo và hồ sơ vẫn dùng dữ liệu mẫu; tài khoản và nhiệm vụ dùng API. */
+<script type="text/plain">
+/* Inert legacy prototype; the active Sprint 1 client is /src/sprint1.js. */
 const API_BASE_URL=(window.QLVHXH_API_BASE_URL||'http://localhost:8080').replace(/\/+$/,'');
 const SOON=2,DELEG=true;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -282,7 +282,7 @@ function setF(k,v){S.fl[k]=v;render()}
 /* ===== Giao diện ===== */
 const pill=(t,c='')=>`<span class="pill ${c}">${t}</span>`;
 const bar=p=>`<div class="bar" title="${p}%"><i style="width:${p}%"></i></div>`;
-function demoBar(){return `<div class="demo"><b>Chế độ trình diễn</b>${S.demoEnabled?S.demoRoles.map(role=>`<button class="chip ${S.u.id===role.user_id&&S.activeRole.role_id===role.role_id?'on':''}" onclick="quickLogin(${role.role_id},${role.user_id})">${esc(R[role.role_code]?.[1]||role.role_code)}</button>`).join(''):''}<span class="demo-note">Hôm nay, thông báo và hồ sơ vẫn dùng dữ liệu mẫu.</span></div>`}
+function demoBar(){return `<div class="demo"><b>Chế độ trình diễn</b>${S.demoEnabled?S.demoRoles.map(role=>`<button class="chip ${S.u.id===role.user_id&&S.activeRole.role_id===role.role_id?'on':''}" onclick="quickLogin(${role.role_id},${role.user_id})">${esc(R[role.role_code]?.[1]||role.role_code)}</button>`).join(''):''}</div>`}
 function login(){return `<div class="lg"><section><h1 style="font-size:24px;line-height:1.25;margin:0 0 6px">Quản lý Phòng Văn hóa – Xã hội</h1><p class="mu" style="margin:0 0 18px">Đăng nhập để xem việc hôm nay, thông báo và hồ sơ đang chờ bạn.</p>
 <form onsubmit="doLogin(event)" novalidate><label>Tài khoản<input type="text" id="un" autocomplete="username"></label><label>Mật khẩu<input type="password" id="pw" autocomplete="current-password"></label>${S.err?`<div class="err" role="alert">${esc(S.err)}</div>`:''}<button class="btn p" ${S.authBusy?'disabled':''}>Đăng nhập</button></form></section>
 <section><div class="pill am">Tài khoản trình diễn từ máy chủ</div><h2 style="font-size:16px;margin:8px 0 0">Chọn nhanh vai trò được cấp</h2><p class="mu" style="margin:2px 0 0">Các vai trò và tài khoản mẫu do API cung cấp.</p>
@@ -345,6 +345,7 @@ function view(){return({today,mine:tasks,tasks,docs,doc,appr,task})[S.v]()}
 function render(){const a=$('#app');document.body.classList.toggle('login-view',!S.u);a.innerHTML=!S.u?login():demoBar()+`<div class="app">${side()}<main>${topbar()}${view()}</main></div>`}
 render();void initialize();
 </script>
+<script type="module" src="/src/sprint1.js"></script>
 </body>
 </html>
 
