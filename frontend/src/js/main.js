@@ -1,0 +1,601 @@
+import "../css/variable.css";
+import "../css/style.css";
+import "../css/layout/app-shell.css";
+import "../css/layout/login.css";
+import "../css/layout/today.css";
+import "../css/layout/tasks.css";
+import "../css/layout/documents.css";
+
+import { renderSidebar } from "./components/sidebar.js";
+import { renderTopbar } from "./components/topbar.js";
+import { SESSION_STORAGE_KEY } from "./config/constants.js";
+import { renderDocDetailPage } from "./pages/docDetailPage.js";
+import { renderApprovalsPage, renderDocsPage } from "./pages/docsPage.js";
+import { renderLoginPage } from "./pages/loginPage.js";
+import { renderTaskDetailPage } from "./pages/taskDetailPage.js";
+import { renderTasksPage } from "./pages/tasksPage.js";
+import { renderTodayPage } from "./pages/todayPage.js";
+import { setUnauthorizedHandler } from "./services/api.js";
+import {
+  fetchCurrentSession,
+  loginWithCredentials,
+  logoutSession,
+  switchUserRole,
+} from "./services/authService.js";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  updateDocumentStatus,
+} from "./services/docMockService.js";
+import {
+  checkBackendHealth,
+  fetchTaskDetail,
+  fetchTasks,
+  patchTaskProgress,
+} from "./services/taskService.js";
+import { applySession, clearSession, isLeader, store } from "./state/store.js";
+import { $, toast } from "./utils/dom.js";
+
+function renderApp() {
+  const appEl = $("#app");
+  if (!appEl) return;
+
+  const isAuthenticated = Boolean(store.user && store.activeRole);
+  document.body.classList.toggle("login-view", !isAuthenticated);
+
+  if (!isAuthenticated) {
+    appEl.innerHTML = renderLoginPage();
+    return;
+  }
+
+  let viewHtml = "";
+  switch (store.view) {
+    case "today":
+      viewHtml = renderTodayPage();
+      break;
+    case "mine":
+    case "tasks":
+      viewHtml = renderTasksPage();
+      break;
+    case "docs":
+      viewHtml = renderDocsPage();
+      break;
+    case "appr":
+      viewHtml = renderApprovalsPage();
+      break;
+    case "task":
+      viewHtml = renderTaskDetailPage();
+      break;
+    case "doc":
+      viewHtml = renderDocDetailPage();
+      break;
+    default:
+      viewHtml = renderTodayPage();
+  }
+
+  appEl.innerHTML = `<div class="app">
+    ${renderSidebar()}
+    <main>
+      ${renderTopbar()}
+      ${viewHtml}
+    </main>
+  </div>`;
+}
+
+async function refreshHealthStatus() {
+  store.health = {
+    state: "pending",
+    message: "Đang kiểm tra kết nối máy chủ...",
+  };
+  if (!store.user) renderApp();
+
+  try {
+    const data = await checkBackendHealth();
+    if (data?.database === "connected") {
+      store.health = {
+        state: "ok",
+        message: "Máy chủ & SQL Server đã kết nối",
+      };
+    } else {
+      store.health = {
+        state: "error",
+        message: "Phản hồi kiểm tra kết nối không hợp lệ",
+      };
+    }
+  } catch (error) {
+    store.health = {
+      state: "error",
+      message: error.message || "Không thể kết nối tới backend",
+    };
+  }
+
+  if (!store.user) renderApp();
+}
+
+async function loadDashboardSummaries() {
+  if (!store.sessionId) return;
+  try {
+    const minePromise = fetchTasks({ scope: "mine", pageSize: 50 });
+    const scopePromise = isLeader()
+      ? fetchTasks({ scope: "all", pageSize: 50 })
+      : null;
+
+    const [mineRes, scopeRes] = await Promise.all([minePromise, scopePromise]);
+    store.mineSummary = mineRes.summary;
+    store.scopeSummary = scopeRes ? scopeRes.summary : mineRes.summary;
+    if (store.view === "today") renderApp();
+  } catch {
+    // Lỗi kết nối đã được xử lý qua interceptor nếu 401
+  }
+}
+
+async function loadTaskList(scopeName = "mine") {
+  const reqId = ++store.taskRequestId;
+  const sid = store.sessionId;
+  store.taskLoading = true;
+  store.taskError = "";
+  renderApp();
+
+  try {
+    const res = await fetchTasks({ scope: scopeName, pageSize: 100 });
+    if (reqId === store.taskRequestId && sid === store.sessionId) {
+      store.taskItems = res.items;
+      if (scopeName === "mine") {
+        store.mineSummary = res.summary;
+      } else {
+        store.scopeSummary = res.summary;
+      }
+    }
+  } catch (error) {
+    if (reqId === store.taskRequestId && sid === store.sessionId) {
+      store.taskError = error.message;
+    }
+  } finally {
+    if (reqId === store.taskRequestId && sid === store.sessionId) {
+      store.taskLoading = false;
+      renderApp();
+    }
+  }
+}
+
+async function loadTaskDetail(taskId) {
+  const reqId = ++store.detailRequestId;
+  const sid = store.sessionId;
+  store.taskDetail = null;
+  store.detailLoading = true;
+  store.taskError = "";
+  store.conflictReload = false;
+  renderApp();
+
+  try {
+    const detail = await fetchTaskDetail(taskId);
+    if (reqId === store.detailRequestId && sid === store.sessionId) {
+      store.taskDetail = detail;
+    }
+  } catch (error) {
+    if (reqId === store.detailRequestId && sid === store.sessionId) {
+      store.taskError = error.message;
+    }
+  } finally {
+    if (reqId === store.detailRequestId && sid === store.sessionId) {
+      store.detailLoading = false;
+      renderApp();
+    }
+  }
+}
+
+function navigate(view, params = {}) {
+  store.view = view;
+  store.params = params;
+  store.backStack = null;
+  store.rolePopoverOpen = false;
+  store.error = "";
+  store.taskError = "";
+  store.filters = {
+    status: "",
+    deadline: params.dl || "",
+    fieldId: "",
+    keyword: "",
+  };
+  renderApp();
+  window.scrollTo(0, 0);
+
+  if (view === "today") {
+    void loadDashboardSummaries();
+  } else if (view === "mine" || view === "tasks") {
+    const scopeName = view === "tasks" && params.all ? "all" : "mine";
+    void loadTaskList(scopeName);
+  }
+}
+
+function openDetail(view, params) {
+  store.backStack = {
+    view: store.view,
+    params: { ...store.params },
+    filters: { ...store.filters },
+  };
+  store.view = view;
+  store.params = params;
+  store.rolePopoverOpen = false;
+  store.error = "";
+  store.taskError = "";
+  renderApp();
+  window.scrollTo(0, 0);
+
+  if (view === "task") {
+    void loadTaskDetail(params.id);
+  }
+}
+
+function goBack() {
+  if (!store.backStack) {
+    navigate("today");
+    return;
+  }
+  const prev = store.backStack;
+  store.view = prev.view;
+  store.params = prev.params;
+  store.filters = prev.filters || { status: "", deadline: "", fieldId: "", keyword: "" };
+  store.backStack = null;
+  store.error = "";
+  renderApp();
+
+  if (store.view === "today") {
+    void loadDashboardSummaries();
+  } else if (store.view === "mine" || store.view === "tasks") {
+    const scopeName = store.view === "tasks" && store.params.all ? "all" : "mine";
+    void loadTaskList(scopeName);
+  }
+}
+
+async function handleLoginSubmit(form) {
+  const username = $("#login-username", form)?.value.trim() || "";
+  const password = $("#login-password", form)?.value || "";
+
+  if (!username || !password) {
+    store.error = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.";
+    renderApp();
+    return;
+  }
+
+  store.authBusy = true;
+  store.error = "";
+  renderApp();
+
+  try {
+    const sessionData = await loginWithCredentials({ username, password });
+    applySession(sessionData);
+    store.showPassword = false;
+    navigate("today");
+  } catch (error) {
+    store.error = error.message;
+    renderApp();
+  } finally {
+    store.authBusy = false;
+    if (!store.user) renderApp();
+  }
+}
+
+async function handleSwitchRole(roleId) {
+  store.authBusy = true;
+  store.error = "";
+  renderApp();
+
+  try {
+    const sessionData = await switchUserRole(roleId);
+    applySession(sessionData);
+    store.rolePopoverOpen = false;
+    navigate("today");
+    toast(`Đã chuyển sang vai trò ${store.activeRole.name}`);
+  } catch (error) {
+    store.error = error.message;
+    store.rolePopoverOpen = true;
+    renderApp();
+  } finally {
+    store.authBusy = false;
+  }
+}
+
+async function handleLogout() {
+  let warning = "";
+  try {
+    await logoutSession();
+  } catch (error) {
+    warning = `Đã thoát khỏi giao diện (${error.message})`;
+  }
+  clearSession();
+  store.view = "login";
+  store.error = warning;
+  renderApp();
+  void refreshHealthStatus();
+}
+
+async function handleTaskUpdateSubmit(form) {
+  const taskId = Number(form.dataset.id);
+  const task = store.taskDetail;
+  if (!task || task.id !== taskId) return;
+
+  const newStatus = form.querySelector('input[name="st"]:checked')?.value;
+  const progressPercent = Number($("#task-progress-range", form)?.value ?? 0);
+  const note = $("#task-progress-note", form)?.value.trim() || "";
+
+  if (newStatus === "IN_PROGRESS" && progressPercent === 100) {
+    store.error = "Tiến độ 100% cần chọn trạng thái Hoàn thành.";
+    renderApp();
+    return;
+  }
+
+  store.savingTask = true;
+  store.error = "";
+  store.conflictReload = false;
+  renderApp();
+
+  try {
+    const updated = await patchTaskProgress(taskId, {
+      newStatus,
+      progressPercent: newStatus === "DONE" ? 100 : progressPercent,
+      note,
+      rowVer: task.rowVer,
+    });
+    store.taskDetail = updated;
+    void loadDashboardSummaries();
+    toast("Đã cập nhật tiến độ nhiệm vụ");
+  } catch (error) {
+    store.error = error.message;
+    if (error.status === 409) {
+      store.conflictReload = true;
+      store.error =
+        "Nhiệm vụ đã được cập nhật bởi phiên khác. Vui lòng tải lại dữ liệu mới nhất.";
+    }
+  } finally {
+    store.savingTask = false;
+    renderApp();
+  }
+}
+
+function handleQuickAsk(presetQuestion) {
+  const input = $("#quick-ask-input");
+  const answerEl = $("#quick-ask-answer");
+  if (!input || !answerEl) return;
+
+  if (presetQuestion !== undefined) {
+    input.value = presetQuestion;
+  }
+  const q = input.value.trim();
+  if (!q) {
+    answerEl.textContent = "Vui lòng nhập nội dung câu hỏi hoặc chọn một gợi ý phía trên.";
+    return;
+  }
+  answerEl.textContent =
+    "Chức năng Hỏi tình hình đã hoàn thiện giao diện ở Sprint 1. Bộ máy tra cứu dữ liệu thực theo phân quyền sẽ được tích hợp ở Sprint 3.";
+}
+
+/* ==========================================================================
+   Event Delegation trên toàn ứng dụng
+   ========================================================================== */
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-action]");
+
+  // Đóng popover chọn vai trò khi click ra ngoài
+  if (store.rolePopoverOpen && !event.target.closest(".pop") && target?.dataset.action !== "toggle-role-pop") {
+    store.rolePopoverOpen = false;
+    renderApp();
+  }
+
+  if (!target) return;
+  const action = target.dataset.action;
+
+  switch (action) {
+    case "toggle-password":
+      store.showPassword = !store.showPassword;
+      renderApp();
+      break;
+
+    case "check-health":
+      void refreshHealthStatus();
+      break;
+
+    case "nav":
+      navigate(target.dataset.view);
+      break;
+
+    case "nav-tasks-filter":
+      navigate("tasks", {
+        dl: target.dataset.dl || "",
+        all: target.dataset.all === "1",
+        title: target.dataset.title || "Danh sách nhiệm vụ",
+      });
+      break;
+
+    case "nav-docs-dir":
+      navigate("docs", { k: "dir" });
+      break;
+
+    case "open-task":
+      openDetail("task", { id: Number(target.dataset.id) });
+      break;
+
+    case "open-doc":
+      openDetail("doc", { id: Number(target.dataset.id) });
+      break;
+
+    case "go-back":
+      goBack();
+      break;
+
+    case "toggle-role-pop":
+      store.rolePopoverOpen = !store.rolePopoverOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "switch-role":
+      void handleSwitchRole(target.dataset.roleId);
+      break;
+
+    case "logout":
+      void handleLogout();
+      break;
+
+    case "reload-tasks":
+      void loadTaskList(target.dataset.scope || "mine");
+      break;
+
+    case "reload-task-detail":
+      void loadTaskDetail(Number(target.dataset.id));
+      break;
+
+    case "quick-ask":
+      handleQuickAsk();
+      break;
+
+    case "quick-ask-chip":
+      handleQuickAsk(target.dataset.question);
+      break;
+
+    case "read-all-notes":
+      markAllNotificationsRead(store.user.id);
+      renderApp();
+      toast("Đã đánh dấu tất cả thông báo là đã đọc");
+      break;
+
+    case "read-note": {
+      const note = markNotificationRead(target.dataset.uid);
+      if (note?.entityType === "TASK" && note.entityId) {
+        openDetail("task", { id: note.entityId });
+      } else if (note?.entityType === "DOC" && note.entityId) {
+        openDetail("doc", { id: note.entityId });
+      } else {
+        renderApp();
+        toast("Nghiệp vụ chi tiết của thông báo này thuộc Sprint 2");
+      }
+      break;
+    }
+
+    case "toggle-all-notes":
+      store.showAllNotes = !store.showAllNotes;
+      renderApp();
+      break;
+
+    case "sprint-info": {
+      event.preventDefault();
+      const label = target.dataset.label || "Tính năng";
+      const sprint = target.dataset.sprint || "2";
+      toast(`${label}: triển khai ở Sprint ${sprint}`);
+      break;
+    }
+
+    default:
+      break;
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const filterEl = event.target.closest("[data-filter]");
+  if (filterEl) {
+    const key = filterEl.dataset.filter;
+    store.filters[key] = filterEl.value;
+    renderApp();
+    return;
+  }
+
+  const action = event.target.dataset?.action;
+  if (action === "task-status-radio") {
+    const range = $("#task-progress-range");
+    const valLabel = $("#task-progress-value");
+    if (!range || !valLabel) return;
+    const isDone = event.target.value === "DONE";
+    range.disabled = isDone;
+    if (isDone) {
+      range.value = "100";
+      valLabel.textContent = "100%";
+    }
+  }
+});
+
+document.addEventListener("input", (event) => {
+  const filterEl = event.target.closest("[data-filter='keyword']");
+  if (filterEl) {
+    store.filters.keyword = filterEl.value;
+    const pos = filterEl.selectionStart;
+    renderApp();
+    const nextInput = document.querySelector("[data-filter='keyword']");
+    if (nextInput) {
+      nextInput.focus();
+      if (typeof pos === "number") nextInput.setSelectionRange(pos, pos);
+    }
+    return;
+  }
+
+  if (event.target.dataset?.action === "task-progress-range") {
+    const valLabel = $("#task-progress-value");
+    if (valLabel) valLabel.textContent = `${event.target.value}%`;
+  }
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest("[data-form]");
+  if (!form) return;
+  event.preventDefault();
+
+  const formType = form.dataset.form;
+  if (formType === "login") {
+    void handleLoginSubmit(form);
+  } else if (formType === "update-task") {
+    void handleTaskUpdateSubmit(form);
+  } else if (formType === "update-doc") {
+    const docId = Number(form.dataset.id);
+    const status = $("#doc-status-select", form)?.value || "PENDING";
+    updateDocumentStatus(docId, status);
+    if (status === "DONE") {
+      toast("Đã hoàn tất xử lý hồ sơ");
+      goBack();
+    } else {
+      toast("Đã lưu trạng thái xử lý hồ sơ");
+      renderApp();
+    }
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.id === "quick-ask-input") {
+    event.preventDefault();
+    handleQuickAsk();
+  }
+});
+
+/* ==========================================================================
+   Khởi tạo ứng dụng & khôi phục phiên đăng nhập
+   ========================================================================== */
+setUnauthorizedHandler((msg) => {
+  clearSession();
+  store.view = "login";
+  store.error = msg || "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  renderApp();
+  void refreshHealthStatus();
+});
+
+async function initialize() {
+  renderApp();
+  const savedSessionId = sessionStorage.getItem(SESSION_STORAGE_KEY);
+
+  if (savedSessionId) {
+    store.sessionId = savedSessionId;
+    try {
+      const context = await fetchCurrentSession();
+      applySession(context);
+      navigate("today");
+      return;
+    } catch (error) {
+      clearSession();
+      if (error.status !== 401) {
+        store.error = error.message;
+      }
+    }
+  }
+
+  renderApp();
+  void refreshHealthStatus();
+}
+
+void initialize();
