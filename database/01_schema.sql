@@ -23,6 +23,11 @@ GO
    0. XÓA BẢNG CŨ (để chạy lại script nhiều lần trong lúc phát triển)
    Thứ tự xóa ngược với thứ tự phụ thuộc khóa ngoại.
    --------------------------------------------------------------------- */
+-- bảng do migration Sprint 2 (05_sprint2_migration_van_ban.sql) thêm vào – phải xóa trước documents
+DROP TABLE IF EXISTS dbo.document_status_history;
+DROP TABLE IF EXISTS dbo.document_receipts;
+DROP TABLE IF EXISTS dbo.request_keys;
+DROP TABLE IF EXISTS dbo.schema_migrations;
 DROP TABLE IF EXISTS dbo.briefing_report_lines;
 DROP TABLE IF EXISTS dbo.briefing_reports;
 DROP TABLE IF EXISTS dbo.audit_logs;
