@@ -1,0 +1,38 @@
+--- a/backend/src/services/approvalService.js
++++ b/backend/src/services/approvalService.js
+@@ -22,7 +22,7 @@
+   "ALL",
+ ]);
+ const VALID_APPROVAL_DECISIONS = new Set(["APPROVE", "RETURN", "FORWARD"]);
+-const VALID_URGENCY_LEVELS = new Set(["NORMAL", "URGENT", "EXPRESS"]);
++const VALID_URGENCY_LEVELS = new Set(["NORMAL", "URGENT", "TOP_URGENT", "EXPRESS"]);
+ 
+ const CLOSED_APPROVAL_LABELS = {
+   APPROVED: "Đã phê duyệt",
+@@ -187,7 +187,7 @@
+           SUM(CASE WHEN a.status = 'PENDING' AND d.urgency IN ('URGENT', 'EXPRESS') THEN 1 ELSE 0 END) AS urgent
+         FROM dbo.approval_requests a
+         JOIN dbo.documents d ON d.document_id = a.document_id
+-        LEFT JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
++        JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
+         OUTER APPLY (
+           SELECT TOP (1) dl.delegation_id
+           FROM dbo.fn_active_delegations(@user_id, SYSDATETIME()) dl
+@@ -261,7 +261,7 @@
+         JOIN dbo.users uc ON uc.user_id = d.created_by
+         JOIN dbo.users ua ON ua.user_id = a.approver_id
+         LEFT JOIN dbo.users ud ON ud.user_id = a.decided_by
+-        LEFT JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
++        JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
+         OUTER APPLY (
+           SELECT TOP (1) dl.delegation_id
+           FROM dbo.fn_active_delegations(@user_id, SYSDATETIME()) dl
+@@ -388,7 +388,7 @@
+         JOIN dbo.users uc ON uc.user_id = d.created_by
+         JOIN dbo.users ua ON ua.user_id = a.approver_id
+         LEFT JOIN dbo.users ud ON ud.user_id = a.decided_by
+-        LEFT JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
++        JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
+         OUTER APPLY (
+           SELECT TOP (1) dl.delegation_id
+           FROM dbo.fn_active_delegations(@user_id, SYSDATETIME()) dl
