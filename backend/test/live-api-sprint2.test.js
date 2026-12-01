@@ -112,8 +112,7 @@ describe("Sprint 2 – kiểm thử API thật (Tasks 2.3.4, 2.4.1)", { skip }, 
     it("API-A02 (SQL-TC12) văn bản mật: CV Y tế bị chặn 403", async () => {
       const token = await tokenOf("cv.yte");
       const r = await api(`/api/documents/${DOC_SECRET}`, { token });
-      // Backend cố ý trả 404 để không tiết lộ văn bản mật có tồn tại; chấp nhận cả 403.
-      assert.ok([403, 404].includes(r.status), `Phải bị chặn (403 hoặc 404), nhận ${r.status}`);
+      assert.equal(r.status, 403);
     });
 
     it("API-A03 văn bản mật: CV Nội vụ (được giao) xem được, không lộ đường dẫn tệp", async () => {
