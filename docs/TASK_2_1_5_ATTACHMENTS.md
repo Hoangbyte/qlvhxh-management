@@ -13,9 +13,8 @@ Không triển khai xóa tệp ngoài phạm vi hiện tại.
 - Sprint 1 đã merge làm nền. Gói được tạo trên bản 205744; kiểm tra patch trước khi áp dụng nếu code đã đổi.
 - Migration `database/05_sprint2_migration_van_ban.sql` từ nhánh `feat/2.1.2-db-van-ban` của Đăng (commit tham chiếu trên ảnh 0cbddc9; xác nhận lại nhánh khi tích hợp).
 - Cần dbo.sp_get_document_detail, dbo.sp_add_attachment, dbo.fn_document_attachments và dbo.sp_get_attachment_for_download.
-- Không đóng gói/không tự chạy migration. Không chạy lại 01_schema.sql để cài task này.
-- Giữ database/05_app_permissions.sql. Sau migration, quản trị viên review và chạy 07_attachment_app_permissions.sql với database user phù hợp. File 07 cần đổi số nếu người tích hợp đã có file khác cùng thứ tự.
-- SQL grant script mới chỉ rà soát tĩnh, chưa chạy trên SQL Server thật.
+- Phần triển khai API không đóng gói hoặc tự chạy migration. Không chạy lại 01_schema.sql để cài task này.
+- Giữ database/05_app_permissions.sql. Sau migration, quản trị viên review và chạy 07_attachment_app_permissions.sql với database user phù hợp. File 07 cần đổi số nếu người tích hợp đã có file khác cùng thứ tự. Script 07 đã được chạy trên cơ sở dữ liệu kiểm thử cô lập; xem kết quả nghiệm thu bên dưới.
 
 ## Lưu tệp
 
@@ -71,18 +70,79 @@ Quy tắc upload chính xác (trạng thái, người soạn, văn thư, phiên 
 Nếu procedure từ chối với SQL 504xx, xóa file vừa ghi. Nếu timeout/mất kết nối khi đăng ký metadata, kết quả commit có thể không rõ: giữ file riêng và yêu cầu đối soát trước khi retry để tránh xóa nhầm file của bản ghi đã commit. Trường hợp tiến trình dừng giữa ghi file và ghi DB cũng cần đối soát; chưa có job thu gom tự động.
 Backend không sửa/xóa quyền, dữ liệu seed hoặc schema trong runtime.
 
-## Xác minh đã chạy
+## Nghiệm thu ngày 2026-12-01
 
-- 12 test mới dùng filesystem tạm và SQL giả lập: ID/tên, MIME/dung lượng/chữ ký, identity từ phiên, visibility, cleanup SQL reject, timeout không rõ commit, metadata whitelist, cặp ID, quyền tải, path/symlink, stream và HTTP body parser.
-- Kiểm thử hồi quy Sprint 1 và build frontend chạy sau thay đổi; xem kết quả trong file KIEM_TRA.txt của gói.
-- Chưa chạy migration, chưa áp quyền SQL, chưa xác minh API với SQL Server thật. Không xem mock test là nghiệm thu database.
+### Bản dựng và môi trường đã xác minh
 
-## Người tích hợp cần kiểm tra trên môi trường Sprint 2
+- Bản triển khai được kiểm thử: commit `9a073ebc2c550da248c39591e64c2bbdb28fd737` trên nhánh `feat/2.1.5-attachments-permissions`; không có thay đổi mã ứng dụng trong lần xác minh cơ sở dữ liệu thật.
+- Môi trường: Windows 11, Node.js/Express/mssql và SQL Server Express.
+- Dùng cơ sở dữ liệu cô lập `QLVHXH_SPRINT2_TEST`, được khôi phục từ bản sao lưu của cơ sở dữ liệu Sprint 1. Không dùng cơ sở dữ liệu demo gốc `QLVHXH` để chạy migration hoặc kiểm thử ghi.
+- Phụ thuộc cơ sở dữ liệu là migration từ `feat/2.1.2-db-van-ban`, commit `0cbddc9`. Migration 05 đã triển khai thành công trên cơ sở dữ liệu kiểm thử.
+- Bộ kiểm thử phụ thuộc database đạt 32/32 trường hợp nghiệp vụ. Script quyền SQL `07_attachment_app_permissions.sql` chạy thành công trên cơ sở dữ liệu kiểm thử; cả 8/8 quyền bắt buộc đã được xác minh.
+- Backend kết nối bằng principal `qlvhxh_dev` và dùng thư mục lưu tệp đính kèm cô lập. Kết nối cơ sở dữ liệu của backend đang chạy được xác minh qua các phiên SQL Server.
+- Tệp `.env` gốc không bị sửa đổi.
 
-1. Backup database; thử migration của Đăng trên bản sao và kiểm thử Sprint 1 trước.
-2. Áp quyền object cần thiết bằng kết nối quản trị sau khi review.
-3. Chọn văn bản demo phù hợp; upload PDF nhỏ bằng API và xác nhận file private + metadata + audit đúng user/role.
-4. Kiểm tra xem danh sách/chi tiết, tải đúng nội dung; xem được nhưng không tải; ngoài quyền/lĩnh vực; sai cặp document/attachment ID.
-5. Thử phần mở rộng sai, MIME sai, tệp rỗng, vượt dung lượng, trạng thái cấm upload/phiên bản cũ. Xác nhận metadata/file không thừa sau SQL từ chối xác định.
-6. Kiểm tra audit VIEW/UPLOAD/DOWNLOAD/ACCESS_DENIED và Sprint 1 hồi quy. Khi Minh thay API chi tiết văn bản bằng procedure mới có VIEW, bỏ log VIEW trùng của getter Sprint 1.
-7. Nối frontend ở nhánh phụ trách, không đổi page entry hoặc đưa dữ liệu mock vào task này.
+### Kiểm thử HTTP thật và SQL Server — đạt
+
+- Health API và xác thực demo hoạt động.
+- Chưa xác thực khi truy cập tệp: HTTP 401.
+- Tải PDF hợp lệ: HTTP 201; metadata được liệt kê và lưu trong cơ sở dữ liệu.
+- Tệp được lưu riêng tư với tên UUID. Tải xuống trả HTTP 200; SHA-256 của tệp gốc, tệp lưu và tệp tải xuống khớp nhau.
+- Không có quyền xem văn bản: HTTP 404. Quyền chỉ xem: metadata HTTP 200, tải xuống HTTP 403. Có quyền xem và tải xuống: HTTP 200.
+- Đã gỡ quyền xem tạm thời; truy cập sau đó trở về HTTP 404.
+- Tải lên không được phép: HTTP 403. Cặp document ID và attachment ID không khớp: HTTP 404.
+- Phần mở rộng không hỗ trợ: HTTP 400; MIME không hợp lệ: HTTP 415; chữ ký tệp không hợp lệ: HTTP 400.
+- Tên tệp có path traversal: HTTP 400. Tệp quá lớn: HTTP 413. Tệp rỗng: HTTP 400.
+- Văn bản đã hoàn tất: HTTP 409. Văn bản incoming có `version_id`: HTTP 400. Phiên bản không thuộc văn bản: HTTP 400. Tải lên vào phiên bản cũ: HTTP 409.
+- Tự chọn phiên bản mới nhất của văn bản: HTTP 201.
+- Đã xác minh dọn tệp vật lý sau các trường hợp SQL từ chối xác định được kiểm thử.
+- Response API không làm lộ đường dẫn lưu trữ nội bộ.
+
+### Bằng chứng SQL cụ thể
+
+Các bản ghi attachment tải lên thành công:
+
+| Attachment ID | Document ID | Version ID | Filename | User ID |
+| --- | --- | --- | --- | --- |
+| 15 | 1 | NULL | test-upload.pdf | 4 |
+| 16 | 9 | 1 | draft-test.pdf | 5 |
+| 17 | 9 | 13 | latest-version.pdf | 5 |
+
+Attachment 15 có kích thước 327959 byte.
+
+Các bản ghi audit đã xác minh:
+
+| Log ID | Action | Document ID | User ID |
+| --- | --- | --- | --- |
+| 288 | UPLOAD | 1 | 4 |
+| 308 | UPLOAD | 9 | 5 |
+| 311 | UPLOAD | 9 | 5 |
+| 291 | DOWNLOAD | 1 | 4 |
+| 312 | VIEW | 1 | 4 |
+| 298 | VIEW | 6 | 5 |
+| 293 | ACCESS_DENIED | 6 | 5 |
+| 299 | ACCESS_DENIED | 6 | 5 |
+| 300 | ACCESS_DENIED | 6 | 5 |
+
+Audit `DOWNLOAD` ghi nhận việc được phép tải xuống, không đảm bảo truyền dữ liệu qua mạng đã hoàn tất.
+
+### Kiểm thử tự động và hồi quy
+
+- Backend automated/mock tests: 35 passed, 0 failed. Đây là kiểm thử với SQL giả lập, không phải kiểm thử SQL Server thật.
+- Frontend Vite build: đạt.
+- Kết quả kiểm thử HTTP thật và SQL Server ở trên được ghi riêng, không gộp với kết quả automated/mock tests.
+
+### Giới hạn còn lại
+
+- `size_bytes` là JSON number trong response upload nhưng là string trong metadata listing.
+- Chưa có cơ chế tự đối soát/thu gom file mồ côi sau kết quả commit SQL không xác định hoặc tiến trình dừng bất ngờ; cần đối soát trước khi retry trong tình huống commit không rõ.
+- Chưa thực hiện kiểm thử tải đồng thời hoặc tải nhiều file.
+- Kiểm tra chữ ký file không phải quét antivirus.
+- Tích hợp frontend Sprint 2 nằm ngoài phạm vi nghiệm thu của task này.
+- Không tuyên bố các tình huống chưa kiểm thử là đạt.
+
+### Trách nhiệm tích hợp
+
+- Người phụ trách tích hợp vẫn cần xác minh tích hợp Sprint 2 đầy đủ trên môi trường tích hợp, bao gồm các luồng frontend và hồi quy liên quan; kiểm thử của task này không thay thế nghiệm thu toàn Sprint 2.
+- Khi tích hợp, tiếp tục dùng đúng hợp đồng API và middleware phiên hiện có. Không chạy lại `01_schema.sql` để cài task này.
+- Khi Minh thay API chi tiết văn bản bằng procedure mới có VIEW, bỏ log VIEW trùng của getter Sprint 1.
