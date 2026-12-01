@@ -11,7 +11,10 @@ import { renderTopbar } from "./components/topbar.js";
 import { SESSION_STORAGE_KEY } from "./config/constants.js";
 import { renderDocDetailPage } from "./pages/docDetailPage.js";
 import { renderApprovalsPage, renderDocsPage } from "./pages/docsPage.js";
+import { renderIncomingDocsPage } from "./pages/incomingDocsPage.js";
 import { renderLoginPage } from "./pages/loginPage.js";
+import { renderOutgoingDocsPage } from "./pages/outgoingDocsPage.js";
+import { renderRegistryPage } from "./pages/registryPage.js";
 import { renderTaskDetailPage } from "./pages/taskDetailPage.js";
 import { renderTasksPage } from "./pages/tasksPage.js";
 import { renderTodayPage } from "./pages/todayPage.js";
@@ -33,6 +36,15 @@ import {
   fetchTasks,
   patchTaskProgress,
 } from "./services/taskService.js";
+import {
+  createOutgoingDraft,
+  getDocumentBooks,
+  issueOutgoingDocument,
+  receiveIncomingDocument,
+  registerIncomingDocument,
+  searchDocuments,
+  toggleBookStatus,
+} from "./services/documentService.js";
 import { applySession, clearSession, isLeader, store } from "./state/store.js";
 import { $, toast } from "./utils/dom.js";
 
@@ -68,6 +80,15 @@ function renderApp() {
       break;
     case "doc":
       viewHtml = renderDocDetailPage();
+      break;
+    case "incoming":
+      viewHtml = renderIncomingDocsPage();
+      break;
+    case "registry":
+      viewHtml = renderRegistryPage();
+      break;
+    case "outgoing":
+      viewHtml = renderOutgoingDocsPage();
       break;
     default:
       viewHtml = renderTodayPage();
@@ -184,6 +205,51 @@ async function loadTaskDetail(taskId) {
   }
 }
 
+async function loadDocumentItems() {
+  store.documentsLoading = true;
+  renderApp();
+
+  const query = { ...store.docFilters };
+  if (store.view === "incoming") query.direction = "IN";
+  if (store.view === "outgoing") query.direction = "OUT";
+  if (store.view === "registry" && store.activeBookTab) {
+    query.bookId = store.docFilters.bookId;
+  }
+
+  try {
+    const result = await searchDocuments(query, {
+      roleCode: store.roleCode,
+      user: store.user,
+      activeDelegations: store.activeDelegations,
+    });
+    store.documentItems = result.items;
+  } finally {
+    store.documentsLoading = false;
+    renderApp();
+  }
+}
+
+function getDocumentActor() {
+  return { ...store.user, roleName: store.activeRole?.name || "" };
+}
+
+function resetDocumentFilters() {
+  store.docFilters = {
+    direction: "",
+    bookId: "",
+    year: "",
+    docTypeId: "",
+    fieldId: "",
+    urgency: "",
+    status: "",
+    fromDate: "",
+    toDate: "",
+    keyword: "",
+  };
+  store.activeBookTab = "";
+  void loadDocumentItems();
+}
+
 function navigate(view, params = {}) {
   store.view = view;
   store.params = params;
@@ -205,6 +271,8 @@ function navigate(view, params = {}) {
   } else if (view === "mine" || view === "tasks") {
     const scopeName = view === "tasks" && params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+  } else if (["incoming", "registry", "outgoing"].includes(view)) {
+    void loadDocumentItems();
   }
 }
 
@@ -411,6 +479,63 @@ document.addEventListener("click", (event) => {
       navigate("docs", { k: "dir" });
       break;
 
+    case "toggle-incoming-form":
+      store.incomingFormOpen = !store.incomingFormOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "toggle-outgoing-form":
+      store.outgoingFormOpen = !store.outgoingFormOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "register-incoming":
+      try {
+        registerIncomingDocument(target.dataset.id, getDocumentActor());
+        void loadDocumentItems();
+        toast("Đã vào sổ văn bản đến trong dữ liệu demo");
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "issue-outgoing":
+      try {
+        issueOutgoingDocument(target.dataset.id, getDocumentActor());
+        void loadDocumentItems();
+        toast("Đã cấp số trong dữ liệu demo");
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "select-book-tab": {
+      const book = getDocumentBooks().find((item) => item.code === target.dataset.code);
+      store.activeBookTab = store.activeBookTab === target.dataset.code ? "" : target.dataset.code;
+      store.docFilters.bookId = store.activeBookTab ? String(book?.book_id || "") : "";
+      void loadDocumentItems();
+      break;
+    }
+
+    case "toggle-book-lock":
+      try {
+        const book = toggleBookStatus(target.dataset.bookId, store.user?.full_name);
+        renderApp();
+        toast(`${book.name}: ${book.is_active ? "đã mở" : "đã khóa"} trong dữ liệu demo`);
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "reset-doc-filters":
+      resetDocumentFilters();
+      break;
+
     case "open-task":
       openDetail("task", { id: Number(target.dataset.id) });
       break;
@@ -491,6 +616,13 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const docFilterEl = event.target.closest("[data-doc-filter]");
+  if (docFilterEl) {
+    store.docFilters[docFilterEl.dataset.docFilter] = docFilterEl.value;
+    void loadDocumentItems();
+    return;
+  }
+
   const filterEl = event.target.closest("[data-filter]");
   if (filterEl) {
     const key = filterEl.dataset.filter;
@@ -543,6 +675,28 @@ document.addEventListener("submit", (event) => {
     void handleLoginSubmit(form);
   } else if (formType === "update-task") {
     void handleTaskUpdateSubmit(form);
+  } else if (formType === "receive-incoming") {
+    try {
+      receiveIncomingDocument(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+      store.incomingFormOpen = false;
+      store.error = "";
+      void loadDocumentItems();
+      toast("Đã tiếp nhận văn bản vào dữ liệu demo trên trình duyệt");
+    } catch (error) {
+      store.error = error.message;
+      renderApp();
+    }
+  } else if (formType === "create-outgoing") {
+    try {
+      createOutgoingDraft(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+      store.outgoingFormOpen = false;
+      store.error = "";
+      void loadDocumentItems();
+      toast("Đã tạo dự thảo trong dữ liệu demo trên trình duyệt");
+    } catch (error) {
+      store.error = error.message;
+      renderApp();
+    }
   } else if (formType === "update-doc") {
     const docId = Number(form.dataset.id);
     const status = $("#doc-status-select", form)?.value || "PENDING";

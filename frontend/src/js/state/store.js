@@ -41,6 +41,25 @@ export const store = {
   conflictReload: false,
   savingTask: false,
 
+  // Dữ liệu văn bản Sprint 2 dùng bộ dữ liệu demo phía frontend.
+  documentItems: [],
+  documentsLoading: false,
+  docFilters: {
+    direction: "",
+    bookId: "",
+    year: "",
+    docTypeId: "",
+    fieldId: "",
+    urgency: "",
+    status: "",
+    fromDate: "",
+    toDate: "",
+    keyword: "",
+  },
+  activeBookTab: "",
+  incomingFormOpen: false,
+  outgoingFormOpen: false,
+
   // Trạng thái xác thực & kiểm tra kết nối
   authBusy: false,
   showPassword: false,

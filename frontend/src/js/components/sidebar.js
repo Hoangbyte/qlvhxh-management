@@ -45,9 +45,9 @@ export function renderSidebar() {
     }
 
     <div class="grp">Văn bản</div>
-    ${futureSprintItem("Văn bản đến", 2)}
-    ${futureSprintItem("Sổ và tra cứu văn bản", 2)}
-    ${futureSprintItem("Văn bản đi và soạn thảo", 2)}
+    ${navItem("incoming", "Văn bản đến")}
+    ${navItem("registry", "Sổ và tra cứu văn bản")}
+    ${navItem("outgoing", "Văn bản đi và soạn thảo")}
 
     <div class="grp">Điều hành</div>
     ${futureSprintItem("Theo dõi nhiệm vụ", 3)}
