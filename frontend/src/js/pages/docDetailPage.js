@@ -43,14 +43,7 @@ export function renderDocDetailPage() {
         ${
           canAccessFiles
             ? doc.files.length
-              ? doc.files
-                  .map(
-                    (f) =>
-                      `<a href="#" data-action="sprint-info" data-label="Tải tệp đính kèm có kiểm soát quyền" data-sprint="2">${esc(
-                        f,
-                      )}</a>`,
-                  )
-                  .join(", ")
+              ? doc.files.map((f) => `<span class="attachment-name">${esc(f)}</span>`).join(", ")
               : "Không có tệp đính kèm"
             : '<span class="secret-notice">Văn bản mật: Chỉ Lãnh đạo có thẩm quyền hoặc cán bộ được giao trực tiếp mới được xem/tải tệp.</span>'
         }

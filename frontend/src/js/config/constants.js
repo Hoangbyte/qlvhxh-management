@@ -127,4 +127,5 @@ export const VIEW_TITLES = {
   incoming: "Văn bản đến",
   registry: "Sổ và tra cứu văn bản",
   outgoing: "Văn bản đi và soạn thảo",
+  extensions: "Đề xuất gia hạn",
 };

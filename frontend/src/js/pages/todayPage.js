@@ -111,9 +111,8 @@ function buildSummaryCards() {
       label: "Đề xuất gia hạn chờ duyệt",
       value: pendingExtCount,
       variant: "",
-      action: "sprint-info",
-      sprintLabel: "Duyệt đề xuất gia hạn",
-      sprintNum: "2",
+      action: "nav",
+      view: "extensions",
     });
   }
 

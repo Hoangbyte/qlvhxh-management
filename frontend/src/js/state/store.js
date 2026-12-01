@@ -60,6 +60,16 @@ export const store = {
   incomingFormOpen: false,
   outgoingFormOpen: false,
 
+  // Dữ liệu nghiệp vụ Sprint 2 lấy trực tiếp từ API backend.
+  approvalItems: [],
+  approvalSummary: null,
+  approvalLoading: false,
+  approvalError: "",
+  extensionItems: [],
+  extensionSummary: null,
+  extensionLoading: false,
+  extensionError: "",
+
   // Trạng thái xác thực & kiểm tra kết nối
   authBusy: false,
   showPassword: false,

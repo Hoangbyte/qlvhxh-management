@@ -12,8 +12,8 @@ export function renderLoginPage() {
 
   return `<div class="lg-card">
     <div class="lg-header">
-      <img class="lg-emblem" src="${emblemUrl}" alt="Biểu trưng Phòng Văn hóa – Xã hội" />
-      <p class="lg-eyebrow">UBND Xã · Phòng Văn hóa – Xã hội</p>
+      <img class="lg-emblem" src="${emblemUrl}" alt="Biểu trưng Phòng quản lý hành chính Xã" />
+      <p class="lg-eyebrow">UBND Xã · Phòng quản lý hành chính Xã</p>
       <h1>Hệ thống Quản lý Điều hành</h1>
       <p>Đăng nhập bằng tài khoản cán bộ được cấp để theo dõi công việc, hồ sơ văn bản và thông báo.</p>
     </div>

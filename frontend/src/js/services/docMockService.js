@@ -59,7 +59,7 @@ const DOCUMENTS_DATA = [
   {
     id: 11,
     sym: "Dự thảo KH Ngày hội Đại đoàn kết",
-    org: "Phòng Văn hóa – Xã hội",
+    org: "Phòng quản lý hành chính Xã",
     sum: "Kế hoạch tổ chức Ngày hội Đại đoàn kết toàn dân tộc tại các thôn",
     to: 7,
     r: "DRAFT_RETURNED",

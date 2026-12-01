@@ -18,6 +18,8 @@ import { renderRegistryPage } from "./pages/registryPage.js";
 import { renderTaskDetailPage } from "./pages/taskDetailPage.js";
 import { renderTasksPage } from "./pages/tasksPage.js";
 import { renderTodayPage } from "./pages/todayPage.js";
+import { renderExtensionsPage } from "./pages/extensionsPage.js";
+import { fetchApprovals, decideApproval, fetchExtensions, decideExtension } from "./services/workflowService.js";
 import { setUnauthorizedHandler } from "./services/api.js";
 import {
   fetchCurrentSession,
@@ -45,7 +47,7 @@ import {
   searchDocuments,
   toggleBookStatus,
 } from "./services/documentService.js";
-import { applySession, clearSession, isLeader, store } from "./state/store.js";
+import { applySession, canApproveExtensions, clearSession, isLeader, store } from "./state/store.js";
 import { $, toast } from "./utils/dom.js";
 
 function renderApp() {
@@ -89,6 +91,9 @@ function renderApp() {
       break;
     case "outgoing":
       viewHtml = renderOutgoingDocsPage();
+      break;
+    case "extensions":
+      viewHtml = renderExtensionsPage();
       break;
     default:
       viewHtml = renderTodayPage();
@@ -250,6 +255,88 @@ function resetDocumentFilters() {
   void loadDocumentItems();
 }
 
+async function loadApprovals() {
+  store.approvalLoading = true;
+  store.approvalError = "";
+  renderApp();
+  try {
+    const result = await fetchApprovals({ status: "PENDING", pageSize: 100 });
+    store.approvalItems = result.items || [];
+    store.approvalSummary = result.summary || null;
+  } catch (error) {
+    store.approvalError = error.message || "Không tải được danh sách trình ký.";
+  } finally {
+    store.approvalLoading = false;
+    if (store.view === "appr") renderApp();
+  }
+}
+
+async function loadExtensions() {
+  store.extensionLoading = true;
+  store.extensionError = "";
+  renderApp();
+  try {
+    const result = await fetchExtensions({
+      scope: canApproveExtensions() ? "queue" : "mine",
+      status: "ALL",
+      pageSize: 100,
+    });
+    store.extensionItems = result.items || [];
+    store.extensionSummary = result.summary || null;
+  } catch (error) {
+    store.extensionError = error.message || "Không tải được danh sách đề xuất gia hạn.";
+  } finally {
+    store.extensionLoading = false;
+    if (store.view === "extensions") renderApp();
+  }
+}
+
+async function handleApprovalDecision(form) {
+  const approvalId = Number(form.dataset.approvalId);
+  const decision = form.dataset.decision || "APPROVE";
+  const note = form.querySelector('[name="note"]')?.value.trim() || "";
+  if (decision === "RETURN" && !note) {
+    store.approvalError = "Vui lòng nhập lý do trả lại dự thảo.";
+    renderApp();
+    return;
+  }
+  try {
+    await decideApproval(approvalId, {
+      decision,
+      note,
+      rowVer: form.dataset.rowVer || null,
+    });
+    toast(decision === "APPROVE" ? "Đã phê duyệt văn bản." : "Đã trả lại dự thảo.");
+    await loadApprovals();
+  } catch (error) {
+    store.approvalError = error.message || "Không thể cập nhật lượt trình ký.";
+    renderApp();
+  }
+}
+
+async function handleExtensionDecision(form) {
+  const requestId = Number(form.dataset.requestId);
+  const decision = form.dataset.decision || "APPROVE";
+  const note = form.querySelector('[name="note"]')?.value.trim() || "";
+  if (decision === "REJECT" && !note) {
+    store.extensionError = "Vui lòng nhập lý do từ chối gia hạn.";
+    renderApp();
+    return;
+  }
+  try {
+    await decideExtension(requestId, {
+      decision,
+      note,
+      rowVer: form.dataset.rowVer || null,
+    });
+    toast(decision === "APPROVE" ? "Đã duyệt gia hạn." : "Đã từ chối đề xuất gia hạn.");
+    await loadExtensions();
+  } catch (error) {
+    store.extensionError = error.message || "Không thể xử lý đề xuất gia hạn.";
+    renderApp();
+  }
+}
+
 function navigate(view, params = {}) {
   store.view = view;
   store.params = params;
@@ -273,6 +360,10 @@ function navigate(view, params = {}) {
     void loadTaskList(scopeName);
   } else if (["incoming", "registry", "outgoing"].includes(view)) {
     void loadDocumentItems();
+  } else if (view === "appr") {
+    void loadApprovals();
+  } else if (view === "extensions") {
+    void loadExtensions();
   }
 }
 
@@ -313,6 +404,10 @@ function goBack() {
   } else if (store.view === "mine" || store.view === "tasks") {
     const scopeName = store.view === "tasks" && store.params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+  } else if (store.view === "appr") {
+    void loadApprovals();
+  } else if (store.view === "extensions") {
+    void loadExtensions();
   }
 }
 
@@ -479,6 +574,14 @@ document.addEventListener("click", (event) => {
       navigate("docs", { k: "dir" });
       break;
 
+    case "reload-approvals":
+      void loadApprovals();
+      break;
+
+    case "reload-extensions":
+      void loadExtensions();
+      break;
+
     case "toggle-incoming-form":
       store.incomingFormOpen = !store.incomingFormOpen;
       store.error = "";
@@ -592,7 +695,7 @@ document.addEventListener("click", (event) => {
         openDetail("doc", { id: note.entityId });
       } else {
         renderApp();
-        toast("Nghiệp vụ chi tiết của thông báo này thuộc Sprint 2");
+        toast("Thông báo này chưa liên kết tới một trang chi tiết.");
       }
       break;
     }
@@ -604,9 +707,7 @@ document.addEventListener("click", (event) => {
 
     case "sprint-info": {
       event.preventDefault();
-      const label = target.dataset.label || "Tính năng";
-      const sprint = target.dataset.sprint || "2";
-      toast(`${label}: triển khai ở Sprint ${sprint}`);
+      toast("Tác vụ này chưa có API xử lý trong phiên bản hiện tại.");
       break;
     }
 
@@ -671,6 +772,9 @@ document.addEventListener("submit", (event) => {
   event.preventDefault();
 
   const formType = form.dataset.form;
+  if (formType === "decide-approval" || formType === "decide-extension") {
+    form.dataset.decision = event.submitter?.value || "APPROVE";
+  }
   if (formType === "login") {
     void handleLoginSubmit(form);
   } else if (formType === "update-task") {
@@ -697,6 +801,10 @@ document.addEventListener("submit", (event) => {
       store.error = error.message;
       renderApp();
     }
+  } else if (formType === "decide-approval") {
+    void handleApprovalDecision(form);
+  } else if (formType === "decide-extension") {
+    void handleExtensionDecision(form);
   } else if (formType === "update-doc") {
     const docId = Number(form.dataset.id);
     const status = $("#doc-status-select", form)?.value || "PENDING";

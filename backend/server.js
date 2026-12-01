@@ -15,7 +15,8 @@ const {
   sendSuccess,
 } = require("./src/utils/apiResponse");
 
-dotenv.config({ path: path.resolve(__dirname, "..", ".env") });
+// Load the same private environment file used by src/config/db.js.
+dotenv.config({ path: path.resolve(__dirname, ".env") });
 
 const app = express();
 const PORT = Number(process.env.PORT || 8080);

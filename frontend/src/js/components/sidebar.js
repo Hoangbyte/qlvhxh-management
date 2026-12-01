@@ -23,9 +23,9 @@ export function renderSidebar() {
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
-      <img src="${emblemUrl}" alt="Biểu trưng Phòng Văn hóa – Xã hội" />
+      <img src="${emblemUrl}" alt="Biểu trưng Phòng quản lý hành chính Xã" />
       <div class="brand-text">
-        <strong>Phòng Văn hóa – Xã hội</strong>
+        <strong>Phòng Hành chính Xã</strong>
         <span>Hệ thống điều hành nội bộ</span>
       </div>
     </div>
@@ -43,6 +43,7 @@ export function renderSidebar() {
           )
         : ""
     }
+    ${navItem("extensions", "Đề xuất gia hạn")}
 
     <div class="grp">Văn bản</div>
     ${navItem("incoming", "Văn bản đến")}
