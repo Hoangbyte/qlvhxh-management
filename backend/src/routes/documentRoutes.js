@@ -2,6 +2,7 @@ const express = require("express");
 const documentService = require("../services/documentService");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { sendSuccess } = require("../utils/apiResponse");
+const { getClientIp } = require("../utils/workflowHelpers");
 
 const router = express.Router();
 
@@ -33,6 +34,8 @@ router.get("/", async (req, res, next) => {
 router.get("/books", async (req, res, next) => {
   try {
     const data = await documentService.listDocumentBooks({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
       direction: req.query.direction,
       bookYear: req.query.book_year,
     });
@@ -100,6 +103,7 @@ router.post("/incoming", async (req, res, next) => {
       securityLevel: body.security_level,
       urgency: body.urgency,
       dueDate: body.due_date,
+      ipAddress: getClientIp(req),
     });
     return sendSuccess(res, data, 201);
   } catch (error) {
@@ -124,6 +128,7 @@ async function handleUpdateIncoming(req, res, next) {
       securityLevel: body.security_level,
       urgency: body.urgency,
       dueDate: body.due_date,
+      ipAddress: getClientIp(req),
     });
     return sendSuccess(res, data);
   } catch (error) {

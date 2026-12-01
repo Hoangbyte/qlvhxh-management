@@ -1134,7 +1134,7 @@ function createWorkflow23MockDb(todayIso = "2026-11-30") {
                 };
               });
 
-            const urgOrder = { EXPRESS: 0, URGENT: 1, NORMAL: 2 };
+            const urgOrder = { EXPRESS: 0, TOP_URGENT: 1, URGENT: 2, NORMAL: 3 };
             rows.sort(
               (a, b) =>
                 urgOrder[a.urgency] - urgOrder[b.urgency] ||
@@ -1409,7 +1409,7 @@ function createWorkflow23MockDb(todayIso = "2026-11-30") {
                 buildApprovalViewRow(a, params.user_id, params.role_id, evalToday),
               );
 
-            const urgOrder = { EXPRESS: 0, URGENT: 1, NORMAL: 2 };
+            const urgOrder = { EXPRESS: 0, TOP_URGENT: 1, URGENT: 2, NORMAL: 3 };
             rows.sort(
               (a, b) =>
                 urgOrder[a.urgency] - urgOrder[b.urgency] ||
