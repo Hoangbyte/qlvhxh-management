@@ -12,13 +12,20 @@ const VALID_DEADLINE_STATES = new Set([
   "ALERT",
 ]);
 const DEADLINE_MANAGER_ROLES = new Set(["PCT", "TP"]);
+const MAX_SQL_INT = 2147483647;
 
 function parsePositiveInt(value, fieldLabel) {
   if (value === undefined || value === null || value === "") {
     return null;
   }
+  if (
+    (typeof value !== "string" && typeof value !== "number") ||
+    !/^\d+$/.test(String(value))
+  ) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
+  }
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_SQL_INT) {
     throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
   }
   return parsed;
@@ -543,6 +550,15 @@ async function listTasksWithDeadline({
   const parsedPage = parsePositiveInt(page, "Trang") ?? 1;
   const parsedPageSize = parsePositiveInt(pageSize, "Kích thước trang") ?? 20;
   const clampedPageSize = Math.min(Math.max(parsedPageSize, 1), 100);
+  const offset = (parsedPage - 1) * clampedPageSize;
+  if (!Number.isSafeInteger(offset) || offset > MAX_SQL_INT) {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Trang vượt quá giới hạn phân trang.",
+      50400,
+    );
+  }
   const trimmedKeyword =
     typeof keyword === "string" && keyword.trim().length > 0
       ? keyword.trim()
@@ -568,7 +584,7 @@ async function listTasksWithDeadline({
 
   const onlyMine = normalizedScope === "mine" ? 1 : 0;
 
-  const [dueSoonDays, summaryResult, listResult] = await Promise.all([
+  const [dueSoonDays, summaryResult, countResult, listResult] = await Promise.all([
     fetchDueSoonDays(pool),
     pool
       .request()
@@ -598,13 +614,39 @@ async function listTasksWithDeadline({
       .input("status", sql.VarChar(12), normalizedStatus)
       .input("field_id", sql.Int, parsedFieldId)
       .input("keyword", sql.NVarChar(200), trimmedKeyword)
-      .input("offset", sql.Int, (parsedPage - 1) * clampedPageSize)
+      .query(`
+        DECLARE @t DATE = ISNULL(@today, CAST(SYSDATETIME() AS DATE));
+        SELECT COUNT(*) AS total_rows
+        FROM dbo.fn_visible_tasks(@user_id, @role_id, @t) vt
+        WHERE (@only_mine = 0 OR vt.is_mine = 1)
+          AND (@status IS NULL OR vt.status = @status)
+          AND (@field_id IS NULL OR vt.field_id = @field_id)
+          AND (
+            @deadline_state IS NULL
+            OR (@deadline_state = 'ALERT' AND vt.deadline_state IN ('OVERDUE', 'DUE_SOON'))
+            OR vt.deadline_state = @deadline_state
+          )
+          AND (
+            @keyword IS NULL
+            OR vt.task_code LIKE N'%' + @keyword + N'%'
+            OR vt.title LIKE N'%' + @keyword + N'%'
+          );
+      `),
+    pool
+      .request()
+      .input("user_id", sql.Int, userId)
+      .input("role_id", sql.Int, roleId)
+      .input("today", sql.Date, effectiveToday)
+      .input("only_mine", sql.Bit, onlyMine)
+      .input("deadline_state", sql.VarChar(20), normalizedDeadlineState)
+      .input("status", sql.VarChar(12), normalizedStatus)
+      .input("field_id", sql.Int, parsedFieldId)
+      .input("keyword", sql.NVarChar(200), trimmedKeyword)
+      .input("offset", sql.Int, offset)
       .input("page_size", sql.Int, clampedPageSize)
       .query(`
         DECLARE @t DATE = ISNULL(@today, CAST(SYSDATETIME() AS DATE));
-        SELECT
-          vt.*,
-          COUNT(*) OVER () AS total_rows
+        SELECT vt.*
         FROM dbo.fn_visible_tasks(@user_id, @role_id, @t) vt
         WHERE (@only_mine = 0 OR vt.is_mine = 1)
           AND (@status IS NULL OR vt.status = @status)
@@ -634,7 +676,7 @@ async function listTasksWithDeadline({
   ]);
 
   const rows = listResult.recordset || [];
-  const totalRows = rows.length > 0 ? Number(rows[0].total_rows) : 0;
+  const totalRows = Number(countResult.recordset?.[0]?.total_rows || 0);
   const s = summaryResult.recordset?.[0] || {};
 
   return {
