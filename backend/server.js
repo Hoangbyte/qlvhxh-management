@@ -5,6 +5,7 @@ const express = require("express");
 const { getPool } = require("./src/config/db");
 const authRoutes = require("./src/routes/authRoutes");
 const taskRoutes = require("./src/routes/taskRoutes");
+const documentRoutes = require("./src/routes/documentRoutes");
 const sprint1Routes = require("./src/routes/sprint1Routes");
 const directionRoutes = require("./src/routes/directionRoutes");
 const approvalRoutes = require("./src/routes/approvalRoutes");
@@ -49,6 +50,7 @@ app.get("/api/health", async (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api/documents", documentRoutes);
 app.use("/api/deadlines", taskRoutes);
 app.use("/api/directions", directionRoutes);
 app.use("/api/approvals", approvalRoutes);
