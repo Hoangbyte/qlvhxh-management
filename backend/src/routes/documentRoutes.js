@@ -148,5 +148,106 @@ router.post("/incoming/:id/register", async (req, res, next) => {
     return next(error);
   }
 });
+router.get("/:id/versions", async (req, res, next) => {
+  try {
+    const data = await documentService.listDocumentVersions({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      documentId: req.params.id,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
 
+router.post("/outgoing/drafts", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.createOutgoingDraft({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      docTypeId: body.doc_type_id,
+      summary: body.summary,
+      fieldId: body.field_id,
+      securityLevel: body.security_level,
+      urgency: body.urgency,
+      dueDate: body.due_date,
+      changeNote: body.change_note,
+    });
+    return sendSuccess(res, data, 201);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put("/outgoing/:id", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.updateOutgoingDraft({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      documentId: req.params.id,
+      docTypeId: body.doc_type_id,
+      summary: body.summary,
+      fieldId: body.field_id,
+      securityLevel: body.security_level,
+      urgency: body.urgency,
+      dueDate: body.due_date,
+      changeNote: body.change_note,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/outgoing/:id/submit", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.submitOutgoingDocument({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      documentId: req.params.id,
+      approverUserId: body.approver_user_id,
+      note: body.note,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/outgoing/:id/review", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.reviewOutgoingDocument({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      documentId: req.params.id,
+      decision: body.decision,
+      reason: body.reason,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/outgoing/:id/issue", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.issueOutgoingDocument({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      documentId: req.params.id,
+      bookId: body.book_id,
+      symbol: body.symbol,
+      recipients: body.recipients,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
 module.exports = router;
