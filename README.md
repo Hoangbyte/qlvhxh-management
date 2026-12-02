@@ -29,6 +29,7 @@ Chỉ với CSDL mới hoặc môi trường phát triển có thể xóa sạch
 1. `database/01_schema.sql` — tạo CSDL `QLVHXH` nếu chưa có và tạo lại các bảng.
 2. `database/02_programmability.sql` — tạo các thành phần programmability của CSDL.
 3. `database/03_seed_data.sql` — nạp dữ liệu khởi tạo và dữ liệu mẫu.
+4. `database/05_sprint2_migration_van_ban.sql` — migration Sprint 2 (task 2.1.2, theo đặc tả `DAC_TA_VAN_BAN_VA_PHAN_QUYEN.md`): sổ văn bản theo năm (thường / mật), cấp số, tệp đính kèm, phân loại hạn chế / bí mật, lần nhận, nơi nhận, lịch sử trạng thái. **Ai đã có CSDL Sprint 1 thì chỉ cần chạy file này**, không mất dữ liệu; chạy lại nhiều lần không lỗi.
 
 > **CẢNH BÁO:** `database/01_schema.sql` xóa các bảng hiện có trong `QLVHXH` trước khi tạo lại. Chạy script này trên CSDL đã có dữ liệu sẽ làm mất dữ liệu. Không dùng nó để sửa quyền hoặc cập nhật một CSDL đang được sử dụng.
 
@@ -46,6 +47,9 @@ Nếu `QLVHXH` đã có schema và dữ liệu, **không chạy lại** `01_sche
 6. Các quyền được lưu trong CSDL nên thường còn sau khi backend restart hoặc pull code mới. Nếu database/user bị tạo lại hoặc thay đổi, DBA cần kiểm tra và có thể chạy lại script. Script baseline này mới được source-review; không có SQL Server cô lập để xác minh setup với một user hoàn toàn mới, nên không xem setup người dùng mới là live-verified.
 
 `database/04_demo_queries_and_tests.sql` là script demo/kiểm thử riêng, không thay thế setup và không dùng trên dữ liệu thật; chỉ chạy trên CSDL disposable sau khi xem các thao tác của script.
+**Lưu ý:** `01_schema.sql` xóa các bảng cũ trong `QLVHXH` trước khi tạo lại. Việc này làm mất dữ liệu đang có trong các bảng đó; chỉ chạy trên CSDL phát triển sau khi đã xác nhận dữ liệu có thể bị xóa. Sau khi chạy lại 01→03 phải chạy lại 05.
+
+Sau khi chạy các script trên, có thể chạy `database/04_demo_queries_and_tests.sql` (25 ca Sprint 1) và `database/06_sprint2_tests.sql` (32 ca Sprint 2) để kiểm tra; tab *Messages* phải in PASS hết. Không chạy script 04/06 thay cho các bước tạo schema, programmability và seed. Hướng dẫn dùng các thủ tục mới cho backend: `docs/DB_SPRINT2_2.1.2.md`.
 
 ## 4. Cài đặt và chạy ứng dụng
 
