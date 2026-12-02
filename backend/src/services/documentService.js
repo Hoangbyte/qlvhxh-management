@@ -580,17 +580,20 @@ async function createIncomingDocument({
     .input("due_date", sql.Date, parsedDueDate)
     .input("created_by", sql.Int, userId)
     .query(`
+      -- Bảng documents có trigger (2.1.2) nên OUTPUT phải ghi vào biến bảng.
+      DECLARE @out TABLE (document_id INT, status VARCHAR(20), received_at DATETIME2(0));
       INSERT INTO dbo.documents (
         direction, symbol, doc_type_id, summary, field_id, issuing_org_id,
         issued_date, received_at, signer_name, security_level, urgency,
         status, due_date, created_by
       )
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.received_at
+      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.received_at INTO @out
       VALUES (
         'IN', @symbol, @doc_type_id, @summary, @field_id, @issuing_org_id,
         @issued_date, @received_at, @signer_name, @security_level, @urgency,
         'RECEIVED', @due_date, @created_by
-      )
+      );
+      SELECT document_id, status, received_at FROM @out;
     `);
 
   const created = insertRes.recordset[0];
@@ -726,6 +729,8 @@ async function updateIncomingDocument({
     .input("due_date", sql.Date, parsedDueDate)
     .input("updated_by", sql.Int, userId)
     .query(`
+      -- Bảng documents có trigger (2.1.2) nên OUTPUT phải ghi vào biến bảng.
+      DECLARE @out TABLE (document_id INT, status VARCHAR(20), updated_at DATETIME2(0));
       UPDATE dbo.documents
       SET symbol         = COALESCE(@symbol, symbol),
           doc_type_id    = COALESCE(@doc_type_id, doc_type_id),
@@ -739,8 +744,9 @@ async function updateIncomingDocument({
           due_date       = COALESCE(@due_date, due_date),
           updated_by     = @updated_by,
           updated_at     = SYSDATETIME()
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.updated_at
-      WHERE document_id = @document_id AND direction = 'IN' AND status <> 'COMPLETED'
+      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.updated_at INTO @out
+      WHERE document_id = @document_id AND direction = 'IN' AND status <> 'COMPLETED';
+      SELECT document_id, status, updated_at FROM @out;
     `);
 
   if (!updateRes.recordset?.[0]) {

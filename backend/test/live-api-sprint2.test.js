@@ -135,7 +135,7 @@ describe("Sprint 2 – kiểm thử API thật (Tasks 2.3.4, 2.4.1)", { skip }, 
 
     // API-A01, A04: chưa có route tải tệp trong backend/src/routes (chỉ có metadata
     // trong GET /api/documents/:id). Bổ sung khi nhóm làm xong.
-    it("API-A01/A04 tải tệp đính kèm", { skip: "Chưa có API tải tệp trong repo" }, () => {});
+    it("API-A01/A04 tải tệp đính kèm", { skip: "Đã kiểm thử trong live-api-sprint2-flows.test.js (A01, A04) vì có ghi dữ liệu" }, () => {});
   });
 
   describe("Task 2.4.1 – văn bản đến: vào sổ và tra cứu", () => {
@@ -176,6 +176,6 @@ describe("Sprint 2 – kiểm thử API thật (Tasks 2.3.4, 2.4.1)", { skip }, 
   // Task 2.4.1 – luồng văn bản đi (soạn, trình, phát hành): backend chưa có route
   // dự thảo/phát hành. Phần này vẫn kiểm bằng SQL-TC22 (SSMS) cho tới khi API xong.
   describe("Task 2.4.1 – văn bản đi", () => {
-    it("API-B04/B05/B06 soạn, trình ký, phát hành", { skip: "Chưa có API văn bản đi trong repo" }, () => {});
+    it("API-B04/B05/B06 soạn, trình ký, phát hành", { skip: "Đã kiểm thử trong live-api-sprint2-flows.test.js (B04–B06) vì có ghi dữ liệu" }, () => {});
   });
 });
