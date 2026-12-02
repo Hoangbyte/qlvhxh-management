@@ -5,6 +5,7 @@ const { AppError } = require("../utils/apiResponse");
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_SQL_INT = 2147483647;
 
 function isValidUuid(value) {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
@@ -28,8 +29,14 @@ function parsePositiveInt(value, fieldLabel) {
   if (value === undefined || value === null || value === "") {
     return null;
   }
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (
+    (typeof value !== "string" && typeof value !== "number") ||
+    !/^[1-9]\d*$/.test(String(value).trim())
+  ) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
+  }
+  const parsed = Number(String(value).trim());
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_SQL_INT) {
     throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
   }
   return parsed;

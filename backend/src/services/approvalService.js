@@ -22,7 +22,12 @@ const VALID_APPROVAL_STATUSES = new Set([
   "ALL",
 ]);
 const VALID_APPROVAL_DECISIONS = new Set(["APPROVE", "RETURN", "FORWARD"]);
-const VALID_URGENCY_LEVELS = new Set(["NORMAL", "URGENT", "EXPRESS"]);
+const VALID_URGENCY_LEVELS = new Set([
+  "NORMAL",
+  "URGENT",
+  "TOP_URGENT",
+  "EXPRESS",
+]);
 
 const CLOSED_APPROVAL_LABELS = {
   APPROVED: "Đã phê duyệt",
@@ -184,7 +189,7 @@ async function listApprovals({
                     AND d.due_date >= @t
                     AND dbo.fn_working_days_between(@t, d.due_date) <= @due_soon
                    THEN 1 ELSE 0 END) AS due_soon,
-          SUM(CASE WHEN a.status = 'PENDING' AND d.urgency IN ('URGENT', 'EXPRESS') THEN 1 ELSE 0 END) AS urgent
+          SUM(CASE WHEN a.status = 'PENDING' AND d.urgency IN ('URGENT', 'TOP_URGENT', 'EXPRESS') THEN 1 ELSE 0 END) AS urgent
         FROM dbo.approval_requests a
         JOIN dbo.documents d ON d.document_id = a.document_id
         LEFT JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
@@ -199,7 +204,7 @@ async function listApprovals({
             OR (a.status <> 'PENDING' AND a.decided_by = @user_id)
           )
           AND (a.status <> 'PENDING' OR (a.submitted_by <> @user_id AND d.created_by <> @user_id))
-          AND (d.security_level = 'NORMAL' OR vd.document_id IS NOT NULL);
+          AND (vd.document_id IS NOT NULL OR (a.status <> 'PENDING' AND a.decided_by = @user_id));
       `),
     pool
       .request()
@@ -249,7 +254,7 @@ async function listApprovals({
           d.due_date,
           dbo.fn_working_days_between(@t, d.due_date) AS working_days_left,
           CASE WHEN d.due_date IS NOT NULL AND d.due_date < @t THEN 1 ELSE 0 END AS is_past_due,
-          ISNULL(vd.can_download, CAST(CASE WHEN d.security_level = 'NORMAL' THEN 1 ELSE 0 END AS BIT)) AS can_download,
+          ISNULL(vd.can_download, CAST(0 AS BIT)) AS can_download,
           @t AS eval_today,
           COUNT(*) OVER () AS total_rows
         FROM dbo.approval_requests a
@@ -273,7 +278,7 @@ async function listApprovals({
             OR (a.status <> 'PENDING' AND a.decided_by = @user_id)
           )
           AND (a.status <> 'PENDING' OR (a.submitted_by <> @user_id AND d.created_by <> @user_id))
-          AND (d.security_level = 'NORMAL' OR vd.document_id IS NOT NULL)
+          AND (vd.document_id IS NOT NULL OR (a.status <> 'PENDING' AND a.decided_by = @user_id))
           AND (@status_filter IS NULL OR a.status = @status_filter)
           AND (@field_id IS NULL OR d.field_id = @field_id)
           AND (@urgency IS NULL OR d.urgency = @urgency)
@@ -283,7 +288,7 @@ async function listApprovals({
             OR us.full_name LIKE N'%' + @keyword + N'%'
           )
         ORDER BY
-          CASE d.urgency WHEN 'EXPRESS' THEN 0 WHEN 'URGENT' THEN 1 ELSE 2 END ASC,
+          CASE d.urgency WHEN 'EXPRESS' THEN 0 WHEN 'TOP_URGENT' THEN 1 WHEN 'URGENT' THEN 2 ELSE 3 END ASC,
           CASE WHEN d.due_date IS NULL THEN 1 ELSE 0 END ASC,
           d.due_date ASC,
           a.submitted_at ASC,
@@ -377,7 +382,7 @@ async function getApprovalDetail({ userId, roleId, approvalId, today }) {
           dbo.fn_working_days_between(@t, d.due_date) AS working_days_left,
           CASE WHEN d.due_date IS NOT NULL AND d.due_date < @t THEN 1 ELSE 0 END AS is_past_due,
           vd.document_id AS visible_doc_id,
-          ISNULL(vd.can_download, CAST(CASE WHEN d.security_level = 'NORMAL' THEN 1 ELSE 0 END AS BIT)) AS can_download,
+          ISNULL(vd.can_download, CAST(0 AS BIT)) AS can_download,
           @t AS eval_today
         FROM dbo.approval_requests a
         JOIN dbo.documents d ON d.document_id = a.document_id
@@ -412,10 +417,11 @@ async function getApprovalDetail({ userId, roleId, approvalId, today }) {
     row.approver_id === userId ||
     row.active_delegation_id !== null ||
     row.decided_by === userId;
-  const securityAllowed =
-    row.security_level === "NORMAL" || row.visible_doc_id !== null;
+  const visibilityAllowed =
+    row.visible_doc_id !== null ||
+    (row.status !== "PENDING" && row.decided_by === userId);
 
-  if (!hasScope || !securityAllowed) {
+  if (!hasScope || !visibilityAllowed) {
     throw new AppError(
       403,
       "FORBIDDEN",
@@ -588,6 +594,11 @@ async function decideApproval({
           WHERE from_user_id = @approver AND can_sign = 1
         )
           THROW 50403, N'Lượt trình này không thuộc thẩm quyền của bạn.', 1;
+        IF NOT EXISTS (
+          SELECT 1 FROM dbo.fn_visible_documents(@user_id, @role_id)
+          WHERE document_id = @doc_id
+        )
+          THROW 50403, N'Hồ sơ chờ ký này không thuộc thẩm quyền xem của bạn.', 1;
         IF @status <> 'PENDING'
           THROW 50409, N'Lượt trình không tồn tại hoặc đã được xử lý.', 1;
         IF @row_ver IS NOT NULL AND @row_ver <> @cur_ver
