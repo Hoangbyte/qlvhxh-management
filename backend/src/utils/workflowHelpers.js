@@ -2,13 +2,20 @@ const { sql } = require("../config/db");
 const { AppError } = require("./apiResponse");
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SQL_INT = 2147483647;
 
 function parsePositiveInt(value, fieldLabel) {
   if (value === undefined || value === null || value === "") {
     return null;
   }
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (
+    (typeof value !== "string" && typeof value !== "number") ||
+    !/^[1-9]\d*$/.test(String(value).trim())
+  ) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
+  }
+  const parsed = Number(String(value).trim());
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_SQL_INT) {
     throw new AppError(400, "BAD_REQUEST", `${fieldLabel} không hợp lệ.`, 50400);
   }
   return parsed;
@@ -126,10 +133,19 @@ function buildPaging(page = 1, pageSize = 20) {
   const parsedPage = parsePositiveInt(page, "Trang") ?? 1;
   const parsedPageSize = parsePositiveInt(pageSize, "Kích thước trang") ?? 20;
   const clampedPageSize = Math.min(Math.max(parsedPageSize, 1), 100);
+  const offset = (parsedPage - 1) * clampedPageSize;
+  if (!Number.isSafeInteger(offset) || offset > MAX_SQL_INT) {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Trang vượt quá giới hạn phân trang.",
+      50400,
+    );
+  }
   return {
     page: parsedPage,
     pageSize: clampedPageSize,
-    offset: (parsedPage - 1) * clampedPageSize,
+    offset,
   };
 }
 

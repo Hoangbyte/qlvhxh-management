@@ -107,6 +107,11 @@ function createSprint1MockDb() {
           const text = queryText.replace(/\s+/g, " ").trim();
           const userId = params.user_id;
           const role = USERS[userId];
+          if (text.includes("EXEC dbo.sp_write_audit")) {
+            assert.ok(text.includes("@action='VIEW'"));
+            assert.ok(params.user_id && params.role_id && params.document_id);
+            return { recordset: [] };
+          }
 
           if (text.includes("FROM dbo.user_sessions s")) {
             const session = sessions[String(params.session_id).toLowerCase()];
@@ -266,6 +271,20 @@ function createSprint1MockDb() {
           }
           if (text.includes("SELECT document_id FROM dbo.documents")) {
             return { recordset: documents.some((item) => item.document_id === params.document_id) ? [{ document_id: params.document_id }] : [] };
+          }
+          if (text.includes("FROM dbo.document_handlings h") && text.includes("WHERE h.document_id = @document_id")) {
+            return {
+              recordset: handlings
+                .filter((item) => item.document_id === params.document_id)
+                .map((item) => ({
+                  ...item,
+                  from_user_name: `User ${item.from_user_id}`,
+                  to_user_name: `User ${item.to_user_id}`,
+                })),
+            };
+          }
+          if (text.includes("FROM dbo.document_versions dv")) {
+            return { recordset: [] };
           }
           if (text.includes("FROM dbo.attachments a")) return { recordset: attachments.filter((item) => item.document_id === params.document_id) };
 

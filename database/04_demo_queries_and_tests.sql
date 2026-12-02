@@ -272,7 +272,10 @@ IF (SELECT STRING_AGG(CONCAT(who, '=', cnt), ',') WITHIN GROUP (ORDER BY who) FR
    = 'CV_NV=1,CV_YT=0,PCT=1,PTP=0,TP=1'
     PRINT N'   PASS';
 ELSE
-    PRINT CONCAT(N'   FAIL: ', (SELECT STRING_AGG(CONCAT(who, '=', cnt), ',') FROM @r));
+BEGIN
+    DECLARE @agg NVARCHAR(200) = (SELECT STRING_AGG(CONCAT(who, '=', cnt), ',') FROM @r);
+    PRINT CONCAT(N'   FAIL: ', @agg);
+END
 GO
 
 PRINT N'TC13 – CV Y tế tra cứu: chỉ ra văn bản lĩnh vực Y tế hoặc có liên quan';
@@ -395,7 +398,10 @@ BEGIN TRY
     SELECT action, created_at FROM dbo.audit_logs WHERE entity_type = 'DOCUMENT' AND entity_id = 9 ORDER BY log_id;
     IF EXISTS (SELECT 1 FROM dbo.documents WHERE document_id = 9 AND status = 'ISSUED' AND book_number = 2
                AND current_version_no = 2 AND signed_by = 1)
-        PRINT CONCAT(N'   PASS: số đi = ', @no, N', ký hiệu = ', (SELECT symbol FROM dbo.documents WHERE document_id = 9));
+    BEGIN
+        DECLARE @sym NVARCHAR(100) = (SELECT symbol FROM dbo.documents WHERE document_id = 9);
+        PRINT CONCAT(N'   PASS: số đi = ', @no, N', ký hiệu = ', @sym);
+    END
     ELSE PRINT N'   FAIL';
 END TRY
 BEGIN CATCH

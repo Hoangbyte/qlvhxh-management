@@ -406,7 +406,7 @@ async function listWaitingDocuments({ auth, page, pageSize }) {
   };
 }
 
-async function getDocumentDetail({ auth, documentId }) {
+async function getDocumentDetail({ auth, documentId, ip = null }) {
   const parsedId = parseId(documentId, "Mã văn bản");
   const pool = await getPoolAndCheckPermission(auth, "F10_DOCUMENT_SEARCH");
   const result = await pool
@@ -451,6 +451,16 @@ async function getDocumentDetail({ auth, documentId }) {
       50403,
     );
   }
+
+  // Task 2.1.5: successful document views are recorded with the session identity.
+  await pool.request()
+    .input("user_id", sql.Int, auth.user.user_id)
+    .input("role_id", sql.Int, auth.active_role.role_id)
+    .input("document_id", sql.Int, parsedId)
+    .input("ip_address", sql.VarChar(45), ip)
+    .query(`EXEC dbo.sp_write_audit @user_id=@user_id, @role_id=@role_id,
+      @action='VIEW', @entity_type='DOCUMENT', @entity_id=@document_id,
+      @ip_address=@ip_address`);
 
   const { can_download: canDownload, ...documentData } = document;
   let attachments = [];

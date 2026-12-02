@@ -24,11 +24,21 @@ Backend đọc `.env` ở thư mục gốc, gồm `PORT`, `CORS_ORIGIN`, `DB_HOS
 
 ### CSDL phát triển mới
 
-Chỉ với CSDL mới hoặc môi trường phát triển có thể xóa sạch, DBA/DB owner kết nối bằng SSMS và thực thi lần lượt:
+Chỉ với CSDL mới hoặc môi trường phát triển có thể xóa sạch, DBA/DB owner kết nối bằng SSMS và chạy **đúng thứ tự** sau (các file 07, 08, 12 tự báo lỗi nếu chạy thiếu bước trước):
 
-1. `database/01_schema.sql` — tạo CSDL `QLVHXH` nếu chưa có và tạo lại các bảng.
-2. `database/02_programmability.sql` — tạo các thành phần programmability của CSDL.
-3. `database/03_seed_data.sql` — nạp dữ liệu khởi tạo và dữ liệu mẫu.
+| Bước | File | Nội dung |
+|---|---|---|
+| 1 | `database/01_schema.sql` | Tạo CSDL `QLVHXH` và các bảng (xóa bảng cũ). |
+| 2 | `database/02_programmability.sql` | Hàm, thủ tục, view Sprint 1. |
+| 3 | `database/03_seed_data.sql` | Dữ liệu mẫu, 9 tài khoản demo. |
+| 4 | `database/05_sprint2_migration_van_ban.sql` | Migration Sprint 2 (2.1.2): sổ văn bản theo năm, cấp số, tệp đính kèm, văn bản mật, lịch sử trạng thái. CSDL Sprint 1 có sẵn chỉ cần chạy từ bước này, không mất dữ liệu. |
+| 5 | `database/05_app_permissions.sql` | Quyền SQL baseline cho tài khoản backend (sửa `@AppDatabaseUser`). |
+| 6 | `database/07_attachment_app_permissions.sql` | Quyền API tệp đính kèm (2.1.5, sửa `@AppDatabaseUser`). |
+| 7 | `database/08_sprint2_2_2_4_document_permissions.sql` | Quyền ký, duyệt, phát hành (2.2.4). **Ghi đè** `fn_visible_documents`, `sp_assign_outgoing_number`, `sp_issue_document` của bước 4, nên mỗi lần chạy lại bước 4 phải chạy lại bước 7. |
+| 8 | `database/10_sprint2_2_3_3_event_notifications.sql` | Thông báo theo sự kiện (2.3.3). |
+| 9 | `database/12_sprint2_app_permissions.sql` | Quyền SQL cho các API Sprint 2 (sửa LỖI-08, sửa `@AppDatabaseUser`). |
+
+Kiểm thử SQL (chỉ chạy trên CSDL dựng lại được, xem tab *Messages* phải PASS hết): `04_demo_queries_and_tests.sql` (Sprint 1), `06_sprint2_tests.sql` (2.1.2), `09_tests_2_2_4_disposable_only.sql`, `11_tests_2_3_3_disposable_only.sql`. Hướng dẫn dùng thủ tục Sprint 2 cho backend: `docs/DB_SPRINT2_2.1.2.md`.
 
 > **CẢNH BÁO:** `database/01_schema.sql` xóa các bảng hiện có trong `QLVHXH` trước khi tạo lại. Chạy script này trên CSDL đã có dữ liệu sẽ làm mất dữ liệu. Không dùng nó để sửa quyền hoặc cập nhật một CSDL đang được sử dụng.
 
@@ -46,7 +56,6 @@ Nếu `QLVHXH` đã có schema và dữ liệu, **không chạy lại** `01_sche
 6. Các quyền được lưu trong CSDL nên thường còn sau khi backend restart hoặc pull code mới. Nếu database/user bị tạo lại hoặc thay đổi, DBA cần kiểm tra và có thể chạy lại script. Script baseline này mới được source-review; không có SQL Server cô lập để xác minh setup với một user hoàn toàn mới, nên không xem setup người dùng mới là live-verified.
 
 `database/04_demo_queries_and_tests.sql` là script demo/kiểm thử riêng, không thay thế setup và không dùng trên dữ liệu thật; chỉ chạy trên CSDL disposable sau khi xem các thao tác của script.
-
 ## 4. Cài đặt và chạy ứng dụng
 
 Hai lockfile được lưu trong `backend/` và `frontend/`; cài dependency bằng `npm ci`.
@@ -70,7 +79,7 @@ npm ci
 npm run dev
 ```
 
-Mở `http://localhost:5173` để vào ứng dụng Sprint 1; trang demo cũng truy cập trực tiếp tại `http://localhost:5173/sprint-1-demo.html`. Trang kiểm tra kết nối được giữ riêng tại `http://localhost:5173/connection-check.html`; trang tự kiểm tra API khi mở và nút **Kiểm tra kết nối** chạy lại phép kiểm tra. Mặc định ứng dụng gọi `http://localhost:8080`; nếu cần đổi địa chỉ, đặt `VITE_API_BASE_URL` trong `frontend/.env.local` rồi khởi động lại Vite.
+Mở `http://localhost:5173` để vào giao diện Sprint 2 (`frontend/src/js`). Bản tích hợp Sprint 1 vẫn truy cập được tại `http://localhost:5173/sprint-1-demo.html`. Trang kiểm tra kết nối được giữ riêng tại `http://localhost:5173/connection-check.html`; trang tự kiểm tra API khi mở và nút **Kiểm tra kết nối** chạy lại phép kiểm tra. Mặc định ứng dụng gọi `http://localhost:8080`; nếu cần đổi địa chỉ, đặt `VITE_API_BASE_URL` trong `frontend/.env.local` rồi khởi động lại Vite.
 
 Kiểm tra API trực tiếp trong PowerShell:
 
@@ -86,6 +95,15 @@ curl.exe -i -H "Authorization: Bearer <session_id>" http://localhost:8080/api/no
 ```
 
 Lấy session qua quy trình đăng nhập website/API trong môi trường phát triển; không lưu session trong tài liệu hoặc log. HTTP 200 xác nhận endpoint đã chạy qua SQL principal cấu hình cho backend. Nếu SQL Server không kết nối hoặc truy vấn thất bại, API health trả HTTP 503 và không tiết lộ thông tin kết nối hoặc stack trace.
+
+Kiểm thử backend:
+
+```powershell
+Set-Location .\backend
+npm test                                   # test đơn vị, SQL giả lập
+$env:LIVE_API="1"; npm test                # thêm test gọi API thật (backend + SQL Server đang chạy)
+$env:LIVE_API="1"; $env:LIVE_WRITE="1"; npm test   # thêm luồng ghi dữ liệu Sprint 2, chỉ trên CSDL dựng lại được
+```
 
 ## 5. Tài liệu tham chiếu
 

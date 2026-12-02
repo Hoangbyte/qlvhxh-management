@@ -25,7 +25,12 @@ const VALID_HANDLING_TYPES = new Set([
   "COORDINATE",
   "INFO",
 ]);
-const VALID_URGENCY_LEVELS = new Set(["NORMAL", "URGENT", "EXPRESS"]);
+const VALID_URGENCY_LEVELS = new Set([
+  "NORMAL",
+  "URGENT",
+  "TOP_URGENT",
+  "EXPRESS",
+]);
 
 async function assertDirectPermission(pool, userId, roleId) {
   const perm = await pool
@@ -175,7 +180,7 @@ async function listDirectionQueue({
                     AND COALESCE(h.due_date, d.due_date) >= @t
                     AND dbo.fn_working_days_between(@t, COALESCE(h.due_date, d.due_date)) <= @due_soon
                    THEN 1 ELSE 0 END) AS due_soon,
-          SUM(CASE WHEN h.status = 'PENDING' AND d.urgency IN ('URGENT', 'EXPRESS') THEN 1 ELSE 0 END) AS urgent
+          SUM(CASE WHEN h.status = 'PENDING' AND d.urgency IN ('URGENT', 'TOP_URGENT', 'EXPRESS') THEN 1 ELSE 0 END) AS urgent
         FROM dbo.document_handlings h
         JOIN dbo.documents d ON d.document_id = h.document_id
         JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
@@ -255,7 +260,7 @@ async function listDirectionQueue({
             OR ISNULL(d.symbol, N'') LIKE N'%' + @keyword + N'%'
           )
         ORDER BY
-          CASE d.urgency WHEN 'EXPRESS' THEN 0 WHEN 'URGENT' THEN 1 ELSE 2 END ASC,
+          CASE d.urgency WHEN 'EXPRESS' THEN 0 WHEN 'TOP_URGENT' THEN 1 WHEN 'URGENT' THEN 2 ELSE 3 END ASC,
           CASE WHEN COALESCE(h.due_date, d.due_date) IS NULL THEN 1 ELSE 0 END ASC,
           COALESCE(h.due_date, d.due_date) ASC,
           h.created_at ASC,
