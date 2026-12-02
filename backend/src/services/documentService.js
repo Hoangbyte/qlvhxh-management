@@ -797,99 +797,107 @@ async function registerIncomingDocument({ userId, roleId, documentId, bookId }) 
     status: "REGISTERED",
   };
 }
+// ---------------------------------------------------------------------------
+// 2.2.2 – Dự thảo, phiên bản, trình ký và phát hành văn bản đi.
+// Mọi thao tác ghi đi qua thủ tục CSDL dùng chung để giữ một luồng duy nhất:
+//   sp_create_draft / sp_add_draft_version / sp_submit_draft   (02_programmability)
+//   approvalService.decideApproval -> sp_decide_approval        (2.3.1 + 2.2.4)
+//   sp_issue_document -> sp_assign_outgoing_number              (2.1.2 + 2.2.4)
+// Các thủ tục tự kiểm quyền, kiểm trạng thái, ghi nhật ký và gửi thông báo.
+// ---------------------------------------------------------------------------
+
+function normalizeEnum(value, allowed, fieldName, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const v = String(value).trim().toUpperCase();
+  if (!allowed.has(v)) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldName} không hợp lệ.`, 50400);
+  }
+  return v;
+}
+
+function normalizeSummary(value, required) {
+  if (value === undefined || value === null) {
+    if (required) {
+      throw new AppError(400, "BAD_REQUEST", "Trích yếu không được để trống.", 50400);
+    }
+    return null;
+  }
+  const text = String(value).trim();
+  if (!text) {
+    throw new AppError(400, "BAD_REQUEST", "Trích yếu không được để trống.", 50400);
+  }
+  if (text.length > 500) {
+    throw new AppError(400, "BAD_REQUEST", "Trích yếu tối đa 500 ký tự.", 50400);
+  }
+  return text;
+}
+
+function normalizeNote(value, maxLength, fieldName) {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  if (text.length > maxLength) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldName} tối đa ${maxLength} ký tự.`, 50400);
+  }
+  return text;
+}
+
+async function getOutgoingSummary(pool, userId, roleId, documentId) {
+  const result = await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("document_id", sql.Int, documentId)
+    .query(`
+      SELECT d.document_id, d.status, d.summary, d.doc_type_id, d.field_id,
+             d.security_level, d.urgency, d.current_version_no,
+             d.book_id, d.book_number, d.symbol, d.issued_date, d.issued_at,
+             d.updated_at
+      FROM dbo.documents d
+      JOIN dbo.fn_visible_documents(@user_id, @role_id) v ON v.document_id = d.document_id
+      WHERE d.document_id = @document_id AND d.direction = 'OUT'
+    `);
+  return result.recordset[0] || null;
+}
+
 async function createOutgoingDraft({
   userId,
   roleId,
   docTypeId,
   summary,
   fieldId,
-  securityLevel = "NORMAL",
-  urgency = "NORMAL",
-  dueDate,
-  changeNote = "Khởi tạo dự thảo",
+  securityLevel,
+  urgency,
+  changeNote,
 }) {
-  if (!docTypeId || !summary || !fieldId) {
-    throw new AppError(
-      400,
-      "BAD_REQUEST",
-      "Thiếu thông tin bắt buộc (doc_type_id, summary, field_id).",
-    );
-  }
+  const parsedDocTypeId = parseRequiredPositiveInt(docTypeId, "Loại văn bản (doc_type_id)");
+  const parsedFieldId = parseRequiredPositiveInt(fieldId, "Lĩnh vực (field_id)");
+  const text = normalizeSummary(summary, true);
+  const security = normalizeEnum(securityLevel, VALID_SECURITY_LEVELS, "Độ mật", "NORMAL");
+  const urg = normalizeEnum(urgency, VALID_URGENCY_LEVELS, "Độ khẩn", "NORMAL");
+  const note = normalizeNote(changeNote, 500, "Ghi chú phiên bản");
 
   const pool = await getPool();
-  const permRes = await pool
+  const result = await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
-    .query(`
-      SELECT CASE WHEN dbo.fn_has_permission(@user_id, @role_id, 'F11_OUTGOING_DRAFT', 'T') = 1
-                    OR dbo.fn_has_permission(@user_id, @role_id, 'F11_OUTGOING_DRAFT', 'C') = 1
-                  THEN 1 ELSE 0 END AS allowed
-    `);
+    .input("doc_type_id", sql.Int, parsedDocTypeId)
+    .input("field_id", sql.Int, parsedFieldId)
+    .input("summary", sql.NVarChar(500), text)
+    .input("security_level", sql.VarChar(12), security)
+    .input("urgency", sql.VarChar(10), urg)
+    .input("change_note", sql.NVarChar(500), note)
+    .output("document_id", sql.Int)
+    .output("version_id", sql.Int)
+    .execute("dbo.sp_create_draft");
 
-  if (permRes.recordset[0].allowed === 0) {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Vai trò hiện tại không có quyền soạn dự thảo văn bản đi.",
-      50403,
-    );
-  }
-
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
-  try {
-    const insertDoc = await new sql.Request(tx)
-      .input("doc_type_id", sql.Int, Number(docTypeId))
-      .input("summary", sql.NVarChar(500), summary)
-      .input("field_id", sql.Int, Number(fieldId))
-      .input("security_level", sql.VarChar(12), securityLevel)
-      .input("urgency", sql.VarChar(10), urgency)
-      .input("due_date", sql.Date, dueDate || null)
-      .input("created_by", sql.Int, userId)
-      .query(`
-        INSERT INTO dbo.documents (
-          direction, doc_type_id, summary, field_id,
-          security_level, urgency, status, due_date,
-          current_version_no, created_by
-        )
-        OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.current_version_no, INSERTED.created_at
-        VALUES (
-          'OUT', @doc_type_id, @summary, @field_id,
-          @security_level, @urgency, 'DRAFT', @due_date,
-          1, @created_by
-        )
-      `);
-
-    const created = insertDoc.recordset[0];
-
-    await new sql.Request(tx)
-      .input("document_id", sql.Int, created.document_id)
-      .input("version_no", sql.Int, 1)
-      .input("change_note", sql.NVarChar(300), changeNote)
-      .input("created_by", sql.Int, userId)
-      .query(`
-        INSERT INTO dbo.document_versions (document_id, version_no, change_note, created_by)
-        VALUES (@document_id, @version_no, @change_note, @created_by)
-      `);
-
-    await tx.commit();
-
-    await pool
-      .request()
-      .input("user_id", sql.Int, userId)
-      .input("role_id", sql.Int, roleId)
-      .input("action", sql.VarChar(30), "CREATE_DRAFT")
-      .input("entity_type", sql.VarChar(30), "DOCUMENT")
-      .input("entity_id", sql.Int, created.document_id)
-      .input("detail", sql.NVarChar(sql.MAX), JSON.stringify({ summary, version_no: 1 }))
-      .execute("dbo.sp_write_audit");
-
-    return created;
-  } catch (err) {
-    await tx.rollback();
-    throw err;
-  }
+  const documentId = result.output.document_id;
+  const doc = await getOutgoingSummary(pool, userId, roleId, documentId);
+  return {
+    ...(doc || { document_id: documentId, status: "DRAFT", current_version_no: 1 }),
+    version_id: result.output.version_id,
+  };
 }
 
 async function updateOutgoingDraft({
@@ -901,108 +909,66 @@ async function updateOutgoingDraft({
   fieldId,
   securityLevel,
   urgency,
-  dueDate,
-  changeNote = "Cập nhật nội dung dự thảo",
+  changeNote,
 }) {
-  const docId = parsePositiveInt(documentId, "Mã văn bản");
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
+  const parsedDocTypeId = parseOptionalPositiveInt(docTypeId, "Loại văn bản (doc_type_id)");
+  const parsedFieldId = parseOptionalPositiveInt(fieldId, "Lĩnh vực (field_id)");
+  const text = normalizeSummary(summary, false);
+  const security = normalizeEnum(securityLevel, VALID_SECURITY_LEVELS, "Độ mật", null);
+  const urg = normalizeEnum(urgency, VALID_URGENCY_LEVELS, "Độ khẩn", null);
+  const note =
+    normalizeNote(changeNote, 500, "Ghi chú phiên bản") || "Cập nhật nội dung dự thảo";
+
   const pool = await getPool();
-
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
-  try {
-    const checkRes = await new sql.Request(tx)
-      .input("document_id", sql.Int, docId)
-      .query(`
-        SELECT document_id, status, current_version_no, created_by
-        FROM dbo.documents
-        WHERE document_id = @document_id AND direction = 'OUT'
-      `);
-
-    if (checkRes.recordset.length === 0) {
-      throw new AppError(404, "NOT_FOUND", "Không tìm thấy dự thảo văn bản đi.", 50404);
-    }
-
-    const doc = checkRes.recordset[0];
-    if (!["DRAFT", "RETURNED"].includes(doc.status)) {
-      throw new AppError(
-        409,
-        "CONFLICT",
-        "Chỉ được chỉnh sửa dự thảo ở trạng thái DRAFT hoặc RETURNED.",
-        50409,
-      );
-    }
-
-    const nextVersion = (doc.current_version_no || 1) + 1;
-
-    const updateRes = await new sql.Request(tx)
-      .input("document_id", sql.Int, docId)
-      .input("doc_type_id", sql.Int, docTypeId ? Number(docTypeId) : null)
-      .input("summary", sql.NVarChar(500), summary ?? null)
-      .input("field_id", sql.Int, fieldId ? Number(fieldId) : null)
-      .input("security_level", sql.VarChar(12), securityLevel ?? null)
-      .input("urgency", sql.VarChar(10), urgency ?? null)
-      .input("due_date", sql.Date, dueDate ?? null)
-      .input("next_version", sql.Int, nextVersion)
-      .input("updated_by", sql.Int, userId)
-      .query(`
-        UPDATE dbo.documents
-        SET doc_type_id        = COALESCE(@doc_type_id, doc_type_id),
-            summary            = COALESCE(@summary, summary),
-            field_id           = COALESCE(@field_id, field_id),
-            security_level     = COALESCE(@security_level, security_level),
-            urgency            = COALESCE(@urgency, urgency),
-            due_date           = COALESCE(@due_date, due_date),
-            current_version_no = @next_version,
-            updated_by         = @updated_by,
-            updated_at         = SYSDATETIME()
-        OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.current_version_no, INSERTED.updated_at
-        WHERE document_id = @document_id
-      `);
-
-    await new sql.Request(tx)
-      .input("document_id", sql.Int, docId)
-      .input("version_no", sql.Int, nextVersion)
-      .input("change_note", sql.NVarChar(300), changeNote)
-      .input("created_by", sql.Int, userId)
-      .query(`
-        INSERT INTO dbo.document_versions (document_id, version_no, change_note, created_by)
-        VALUES (@document_id, @version_no, @change_note, @created_by)
-      `);
-
-    await tx.commit();
-
-    await pool
-      .request()
-      .input("user_id", sql.Int, userId)
-      .input("role_id", sql.Int, roleId)
-      .input("action", sql.VarChar(30), "UPDATE_DRAFT")
-      .input("entity_type", sql.VarChar(30), "DOCUMENT")
-      .input("entity_id", sql.Int, docId)
-      .input("detail", sql.NVarChar(sql.MAX), JSON.stringify({ version_no: nextVersion, changeNote }))
-      .execute("dbo.sp_write_audit");
-
-    return updateRes.recordset[0];
-  } catch (err) {
-    await tx.rollback();
-    throw err;
-  }
-}
-
-async function listDocumentVersions({ userId, roleId, documentId }) {
-  const docId = parsePositiveInt(documentId, "Mã văn bản");
-  const pool = await getPool();
-
-  const visRes = await pool
+  // sp_add_draft_version kiểm quyền F13, chỉ người soạn và chỉ ở DRAFT/RETURNED,
+  // tăng số phiên bản và ghi nhật ký. Thông tin mô tả được cập nhật trong cùng giao dịch.
+  const result = await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
     .input("document_id", sql.Int, docId)
+    .input("doc_type_id", sql.Int, parsedDocTypeId)
+    .input("field_id", sql.Int, parsedFieldId)
+    .input("summary", sql.NVarChar(500), text)
+    .input("security_level", sql.VarChar(12), security)
+    .input("urgency", sql.VarChar(10), urg)
+    .input("change_note", sql.NVarChar(500), note)
     .query(`
-      SELECT 1 FROM dbo.fn_visible_documents(@user_id, @role_id)
-      WHERE document_id = @document_id
+      SET XACT_ABORT ON;
+      BEGIN TRAN;
+        DECLARE @version_id INT, @my_field INT, @role_code VARCHAR(20);
+        EXEC dbo.sp_add_draft_version @user_id = @user_id, @role_id = @role_id,
+             @document_id = @document_id, @change_note = @change_note,
+             @version_id = @version_id OUTPUT;
+        SELECT @my_field = field_id, @role_code = role_code
+        FROM dbo.fn_user_context(@user_id, @role_id);
+        IF @field_id IS NOT NULL AND @my_field IS NOT NULL AND @my_field <> @field_id
+          THROW 50403, N'Chuyên viên chỉ soạn dự thảo thuộc lĩnh vực của mình.', 1;
+        IF @field_id IS NOT NULL AND @role_code = 'PTP'
+           AND NOT EXISTS (SELECT 1 FROM dbo.leader_fields WHERE user_id = @user_id AND field_id = @field_id)
+          THROW 50403, N'Phó Trưởng phòng chỉ soạn dự thảo thuộc mảng phụ trách.', 1;
+        UPDATE dbo.documents
+        SET doc_type_id    = COALESCE(@doc_type_id, doc_type_id),
+            summary        = COALESCE(@summary, summary),
+            field_id       = COALESCE(@field_id, field_id),
+            security_level = COALESCE(@security_level, security_level),
+            urgency        = COALESCE(@urgency, urgency)
+        WHERE document_id = @document_id AND status = 'DRAFT' AND created_by = @user_id;
+      COMMIT;
+      SELECT @version_id AS version_id;
     `);
 
-  if (visRes.recordset.length === 0) {
+  const doc = await getOutgoingSummary(pool, userId, roleId, docId);
+  return { ...doc, version_id: result.recordset[0]?.version_id ?? null };
+}
+
+async function listDocumentVersions({ userId, roleId, documentId }) {
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
+  const pool = await getPool();
+
+  const doc = await getOutgoingSummary(pool, userId, roleId, docId);
+  if (!doc) {
     throw new AppError(404, "NOT_FOUND", "Không tìm thấy văn bản hoặc không có quyền xem.", 50404);
   }
 
@@ -1021,56 +987,24 @@ async function listDocumentVersions({ userId, roleId, documentId }) {
   return verRes.recordset;
 }
 
-async function submitOutgoingDocument({
-  userId,
-  roleId,
-  documentId,
-  approverUserId,
-  note,
-}) {
-  const docId = parsePositiveInt(documentId, "Mã văn bản");
-  if (!approverUserId) {
-    throw new AppError(400, "BAD_REQUEST", "Thiếu người nhận trình ký (approver_user_id).");
-  }
+async function submitOutgoingDocument({ userId, roleId, documentId, approverUserId }) {
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
+  const approverId = parseRequiredPositiveInt(approverUserId, "Người duyệt (approver_user_id)");
 
   const pool = await getPool();
-  const resDoc = await pool
-    .request()
-    .input("document_id", sql.Int, docId)
-    .input("approver_id", sql.Int, Number(approverUserId))
-    .input("updated_by", sql.Int, userId)
-    .query(`
-      UPDATE dbo.documents
-      SET status     = 'PENDING_SIGN',
-          signed_by  = @approver_id,
-          updated_by = @updated_by,
-          updated_at = SYSDATETIME()
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.signed_by, INSERTED.updated_at
-      WHERE document_id = @document_id
-        AND direction = 'OUT'
-        AND status IN ('DRAFT', 'RETURNED')
-    `);
-
-  if (resDoc.recordset.length === 0) {
-    throw new AppError(
-      409,
-      "CONFLICT",
-      "Văn bản không tồn tại hoặc không ở trạng thái được phép trình ký.",
-      50409,
-    );
-  }
-
-  await pool
+  // Tạo bản ghi approval_requests để văn bản xuất hiện ở "Hồ sơ chờ ký" (2.3.1)
+  // và gửi thông báo cho người duyệt / người được ủy quyền.
+  const result = await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
-    .input("action", sql.VarChar(30), "SUBMIT_SIGN")
-    .input("entity_type", sql.VarChar(30), "DOCUMENT")
-    .input("entity_id", sql.Int, docId)
-    .input("detail", sql.NVarChar(sql.MAX), JSON.stringify({ approverUserId, note }))
-    .execute("dbo.sp_write_audit");
+    .input("document_id", sql.Int, docId)
+    .input("approver_id", sql.Int, approverId)
+    .output("approval_id", sql.Int)
+    .execute("dbo.sp_submit_draft");
 
-  return resDoc.recordset[0];
+  const doc = await getOutgoingSummary(pool, userId, roleId, docId);
+  return { ...doc, approval_id: result.output.approval_id };
 }
 
 async function reviewOutgoingDocument({
@@ -1079,143 +1013,63 @@ async function reviewOutgoingDocument({
   documentId,
   decision,
   reason,
+  forwardTo,
+  rowVer,
 }) {
-  const docId = parsePositiveInt(documentId, "Mã văn bản");
-  const actionType = String(decision || "").toUpperCase();
-  if (!["APPROVE", "RETURN"].includes(actionType)) {
-    throw new AppError(400, "BAD_REQUEST", "decision phải là APPROVE hoặc RETURN.");
-  }
-  if (actionType === "RETURN" && !reason) {
-    throw new AppError(400, "BAD_REQUEST", "Phải nhập lý do khi trả lại dự thảo.");
-  }
-
-  const nextStatus = actionType === "APPROVE" ? "APPROVED" : "RETURNED";
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
   const pool = await getPool();
-
-  const resDoc = await pool
+  // Lối tắt theo mã văn bản cho giao diện soạn thảo; quyết định thật được xử lý
+  // bởi /api/approvals (sp_decide_approval) để không có hai luồng duyệt song song.
+  const pending = await pool
     .request()
     .input("document_id", sql.Int, docId)
-    .input("next_status", sql.VarChar(20), nextStatus)
-    .input("user_id", sql.Int, userId)
     .query(`
-      UPDATE dbo.documents
-      SET status     = @next_status,
-          signed_by  = CASE WHEN @next_status = 'APPROVED' THEN @user_id ELSE signed_by END,
-          updated_by = @user_id,
-          updated_at = SYSDATETIME()
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.signed_by, INSERTED.updated_at
-      WHERE document_id = @document_id
-        AND direction = 'OUT'
-        AND status = 'PENDING_SIGN'
+      SELECT TOP (1) approval_id
+      FROM dbo.approval_requests
+      WHERE document_id = @document_id AND status = 'PENDING'
+      ORDER BY approval_id DESC
     `);
-
-  if (resDoc.recordset.length === 0) {
+  if (pending.recordset.length === 0) {
     throw new AppError(
       409,
       "CONFLICT",
-      "Chỉ có thể duyệt hoặc trả lại văn bản đang ở trạng thái PENDING_SIGN.",
+      "Văn bản không có lượt trình ký nào đang chờ duyệt.",
       50409,
     );
   }
 
-  await pool
+  // Nạp trễ để tránh vòng phụ thuộc giữa các service.
+  const approvalService = require("./approvalService");
+  return approvalService.decideApproval({
+    userId,
+    roleId,
+    approvalId: pending.recordset[0].approval_id,
+    decision,
+    note: reason,
+    forwardTo,
+    rowVer,
+  });
+}
+
+async function issueOutgoingDocument({ userId, roleId, documentId, bookId, ipAddress }) {
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
+  const parsedBookId = parseOptionalPositiveInt(bookId, "Sổ văn bản (book_id)");
+
+  const pool = await getPool();
+  // sp_issue_document: chỉ Văn thư (2.2.4), tự cấp số theo sổ đi thường/mật của năm
+  // bằng sp_assign_outgoing_number (2.1.2) rồi chuyển ISSUED, ghi nhật ký, thông báo.
+  const result = await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
-    .input("action", sql.VarChar(30), actionType === "APPROVE" ? "APPROVE_DOC" : "RETURN_DOC")
-    .input("entity_type", sql.VarChar(30), "DOCUMENT")
-    .input("entity_id", sql.Int, docId)
-    .input("detail", sql.NVarChar(sql.MAX), JSON.stringify({ decision: actionType, reason }))
-    .execute("dbo.sp_write_audit");
+    .input("document_id", sql.Int, docId)
+    .input("book_id", sql.Int, parsedBookId)
+    .input("ip_address", sql.VarChar(45), ipAddress ? String(ipAddress).slice(0, 45) : null)
+    .output("book_number", sql.Int)
+    .execute("dbo.sp_issue_document");
 
-  return resDoc.recordset[0];
-}
-
-async function issueOutgoingDocument({
-  userId,
-  roleId,
-  documentId,
-  bookId,
-  symbol,
-  recipients,
-}) {
-  const docId = parsePositiveInt(documentId, "Mã văn bản");
-  if (!bookId || !symbol) {
-    throw new AppError(400, "BAD_REQUEST", "Thiếu sổ văn bản (book_id) hoặc số ký hiệu (symbol).");
-  }
-
-  const pool = await getPool();
-  const tx = new sql.Transaction(pool);
-  await tx.begin();
-  try {
-    const bookRes = await new sql.Request(tx)
-      .input("book_id", sql.Int, Number(bookId))
-      .query(`
-        UPDATE dbo.document_books
-        SET last_number = last_number + 1
-        OUTPUT INSERTED.last_number
-        WHERE book_id = @book_id AND direction = 'OUT' AND is_active = 1
-      `);
-
-    if (bookRes.recordset.length === 0) {
-      throw new AppError(404, "NOT_FOUND", "Không tìm thấy sổ văn bản đi hợp lệ.", 50404);
-    }
-
-    const bookNumber = bookRes.recordset[0].last_number;
-
-    const issueRes = await new sql.Request(tx)
-      .input("document_id", sql.Int, docId)
-      .input("book_id", sql.Int, Number(bookId))
-      .input("book_number", sql.Int, bookNumber)
-      .input("symbol", sql.NVarChar(60), symbol)
-      .input("user_id", sql.Int, userId)
-      .query(`
-        UPDATE dbo.documents
-        SET book_id     = @book_id,
-            book_number = @book_number,
-            symbol      = @symbol,
-            status      = 'ISSUED',
-            issued_date = CAST(SYSDATETIME() AS DATE),
-            issued_at   = SYSDATETIME(),
-            issued_by   = @user_id,
-            updated_by  = @user_id,
-            updated_at  = SYSDATETIME()
-        OUTPUT INSERTED.document_id, INSERTED.book_id, INSERTED.book_number,
-               INSERTED.symbol, INSERTED.status, INSERTED.issued_at
-        WHERE document_id = @document_id
-          AND direction = 'OUT'
-          AND status = 'APPROVED'
-      `);
-
-    if (issueRes.recordset.length === 0) {
-      throw new AppError(
-        409,
-        "CONFLICT",
-        "Văn bản phải ở trạng thái APPROVED mới được phép phát hành.",
-        50409,
-      );
-    }
-
-    await tx.commit();
-
-    await pool
-      .request()
-      .input("user_id", sql.Int, userId)
-      .input("role_id", sql.Int, roleId)
-      .input("action", sql.VarChar(30), "ISSUE_OUTGOING")
-      .input("entity_type", sql.VarChar(30), "DOCUMENT")
-      .input("entity_id", sql.Int, docId)
-      .input("detail", sql.NVarChar(sql.MAX), JSON.stringify({ bookId, bookNumber, symbol, recipients }))
-      .execute("dbo.sp_write_audit");
-
-    return {
-      ...issueRes.recordset[0],
-      recipients: recipients || [],
-    };
-  } catch (err) {
-    await tx.rollback();
-    throw err;
-  }
+  const doc = await getOutgoingSummary(pool, userId, roleId, docId);
+  return { ...doc, book_number: result.output.book_number ?? doc?.book_number ?? null };
 }
 module.exports = {
   searchDocuments,

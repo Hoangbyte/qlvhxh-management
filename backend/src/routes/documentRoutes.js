@@ -177,7 +177,6 @@ router.post("/outgoing/drafts", async (req, res, next) => {
       fieldId: body.field_id,
       securityLevel: body.security_level,
       urgency: body.urgency,
-      dueDate: body.due_date,
       changeNote: body.change_note,
     });
     return sendSuccess(res, data, 201);
@@ -198,7 +197,6 @@ router.put("/outgoing/:id", async (req, res, next) => {
       fieldId: body.field_id,
       securityLevel: body.security_level,
       urgency: body.urgency,
-      dueDate: body.due_date,
       changeNote: body.change_note,
     });
     return sendSuccess(res, data);
@@ -215,7 +213,6 @@ router.post("/outgoing/:id/submit", async (req, res, next) => {
       roleId: req.auth.active_role.role_id,
       documentId: req.params.id,
       approverUserId: body.approver_user_id,
-      note: body.note,
     });
     return sendSuccess(res, data);
   } catch (error) {
@@ -231,7 +228,9 @@ router.post("/outgoing/:id/review", async (req, res, next) => {
       roleId: req.auth.active_role.role_id,
       documentId: req.params.id,
       decision: body.decision,
-      reason: body.reason,
+      reason: body.reason ?? body.note,
+      forwardTo: body.forward_to,
+      rowVer: body.row_ver,
     });
     return sendSuccess(res, data);
   } catch (error) {
@@ -247,8 +246,7 @@ router.post("/outgoing/:id/issue", async (req, res, next) => {
       roleId: req.auth.active_role.role_id,
       documentId: req.params.id,
       bookId: body.book_id,
-      symbol: body.symbol,
-      recipients: body.recipients,
+      ipAddress: req.ip,
     });
     return sendSuccess(res, data);
   } catch (error) {
