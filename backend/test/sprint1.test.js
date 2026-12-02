@@ -107,6 +107,11 @@ function createSprint1MockDb() {
           const text = queryText.replace(/\s+/g, " ").trim();
           const userId = params.user_id;
           const role = USERS[userId];
+          if (text.includes("EXEC dbo.sp_write_audit")) {
+            assert.ok(text.includes("@action='VIEW'"));
+            assert.ok(params.user_id && params.role_id && params.document_id);
+            return { recordset: [] };
+          }
 
           if (text.includes("FROM dbo.user_sessions s")) {
             const session = sessions[String(params.session_id).toLowerCase()];

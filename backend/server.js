@@ -10,6 +10,7 @@ const sprint1Routes = require("./src/routes/sprint1Routes");
 const directionRoutes = require("./src/routes/directionRoutes");
 const approvalRoutes = require("./src/routes/approvalRoutes");
 const extensionRoutes = require("./src/routes/extensionRoutes");
+const { createAttachmentRouter } = require("./src/routes/attachmentRoutes");
 const {
   mapErrorToHttp,
   sendError,
@@ -55,6 +56,7 @@ app.use("/api/deadlines", taskRoutes);
 app.use("/api/directions", directionRoutes);
 app.use("/api/approvals", approvalRoutes);
 app.use("/api/extensions", extensionRoutes);
+app.use("/api/documents", createAttachmentRouter());
 app.use("/api", sprint1Routes);
 
 app.use("/api", (req, res) => {
