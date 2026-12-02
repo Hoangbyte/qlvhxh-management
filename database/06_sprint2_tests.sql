@@ -598,9 +598,13 @@ GO
 
 PRINT N'S2-25 – NT-07: cấp số khi chưa ký -> 400; NT-03: gửi lại cùng khóa -> trả số cũ; cấp số lần 2 không khóa -> 409';
 DECLARE @ok BIT = 0, @msg NVARCHAR(1000), @e1 INT = 0, @e2 INT = 0, @n0 INT;
--- TP thấy được dự thảo 9 (văn thư thì không thấy dự thảo chưa trình -> 404)
-BEGIN TRY EXEC dbo.sp_assign_outgoing_number @user_id = 2, @role_id = 2, @document_id = 9, @book_number = @n0 OUTPUT; END TRY
+-- Từ 2.2.4 chỉ Văn thư (CV_NV) được cấp số: đưa văn bản 13 về trạng thái đang trình (chưa duyệt/ký),
+-- Văn thư cấp số phải bị chặn 50400. Giao dịch được rollback ngay.
+BEGIN TRAN;
+UPDATE dbo.documents SET status = 'PENDING_APPROVAL', signed_by = NULL, signed_at = NULL WHERE document_id = 13;
+BEGIN TRY EXEC dbo.sp_assign_outgoing_number @user_id = 4, @role_id = 4, @document_id = 13, @book_number = @n0 OUTPUT; END TRY
 BEGIN CATCH SET @e1 = ERROR_NUMBER(); END CATCH;
+IF @@TRANCOUNT > 0 ROLLBACK;
 BEGIN TRAN;
 BEGIN TRY
     DECLARE @n1 INT, @n2 INT, @s1 NVARCHAR(60), @s2 NVARCHAR(60);
@@ -651,7 +655,10 @@ BEGIN TRY
          @summary = N'[GIẢ LẬP] Báo cáo mật về công tác bảo vệ chính trị nội bộ', @security_level = 'SECRET',
          @document_id = @doc OUTPUT, @version_id = @ver OUTPUT;
     UPDATE dbo.documents SET status = 'SIGNED', signed_by = 1, signed_at = SYSDATETIME() WHERE document_id = @doc;
-    EXEC dbo.sp_assign_outgoing_number @user_id = 2, @role_id = 2, @document_id = @doc, @book_number = @n OUTPUT, @symbol = @s OUTPUT;
+    -- Văn bản mật: Văn thư chỉ thấy khi được cấp quyền tiếp cận cụ thể (đặc tả §3.2)
+    INSERT INTO dbo.document_access_grants (document_id, user_id, granted_by) VALUES (@doc, 4, 2);
+    -- Từ 2.2.4 chỉ Văn thư (CV_NV) được cấp số
+    EXEC dbo.sp_assign_outgoing_number @user_id = 4, @role_id = 4, @document_id = @doc, @book_number = @n OUTPUT, @symbol = @s OUTPUT;
     DECLARE @code VARCHAR(20) = (SELECT b.code FROM dbo.documents d JOIN dbo.document_books b ON b.book_id = d.book_id WHERE d.document_id = @doc);
     DECLARE @ss VARCHAR(15) = (SELECT state_secret_level FROM dbo.documents WHERE document_id = @doc);
     SET @ok = IIF(@code = 'SDI_MAT' AND @n = 1 AND @s = N'01/BC-VHXH' AND @ss = 'SECRET', 1, 0);
