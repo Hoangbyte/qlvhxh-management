@@ -1,0 +1,50 @@
+/* ==========================================================================
+   Layout: Pending Documents & Document Detail View (WBS 1.4.3 & Sprint 2 Prep)
+   ========================================================================== */
+.doc-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.doc-tab {
+  border: 1px solid var(--ln);
+  background: var(--sf);
+  color: var(--sbt);
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.doc-tab:hover {
+  background: var(--prt);
+  color: var(--pr);
+}
+
+.doc-tab.on {
+  background: var(--pr);
+  border-color: var(--pr);
+  color: var(--onpr);
+  font-weight: 600;
+}
+
+.secret-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--rdt);
+  color: var(--rd);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.doc-footer-note {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--ln-soft);
+  color: var(--mu);
+  font-size: 13px;
+}

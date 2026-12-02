@@ -1,0 +1,240 @@
+/* ==========================================================================
+   Layout: App Shell (Sidebar, Main Container, Topbar & Role Switcher Popover)
+   ========================================================================== */
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* Sidebar */
+aside {
+  background: var(--sb);
+  color: var(--sbt);
+  padding: 20px 14px;
+  border-right: 1px solid var(--ln);
+  display: flex;
+  flex-direction: column;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 16px;
+  border-bottom: 1px solid rgba(38, 54, 77, 0.08);
+  margin-bottom: 6px;
+}
+
+.brand img {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.brand-text strong {
+  display: block;
+  color: var(--brand);
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+.brand-text span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--mu);
+}
+
+.grp {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--grp);
+  margin: 16px 10px 6px;
+}
+
+.nv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--sbt);
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  margin: 2px 0;
+}
+
+.nv:hover {
+  background: #dbe4ef;
+  color: var(--brand);
+}
+
+.nv.on {
+  background: var(--sf);
+  color: var(--pr);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+
+.nv.dim {
+  color: #3c4b61;
+}
+
+/* Main Content Area */
+main {
+  background: var(--bg);
+  padding: clamp(20px, 3vw, 34px) clamp(18px, 4vw, 44px);
+  max-width: var(--content-max);
+  width: 100%;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* Topbar */
+.top {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+  position: relative;
+}
+
+.top h1 {
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--tx);
+  margin: 0;
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Role Switcher Popover */
+.pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  border-radius: var(--radius-lg);
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 8px;
+  box-shadow: var(--shadow-lg);
+}
+
+.pop-head {
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mu);
+}
+
+.pop button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  color: var(--tx);
+}
+
+.pop button:hover:not(:disabled) {
+  background: var(--prt);
+  color: var(--pr);
+}
+
+.pop-note {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--mu);
+  border-top: 1px solid var(--ln-soft);
+  margin-top: 4px;
+}
+
+.pop-deleg {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--prt);
+  color: var(--pr);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Two-column dashboard / detail layout */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+  margin-top: 20px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  aside {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ln);
+  }
+
+  .brand,
+  .grp {
+    display: none;
+  }
+
+  .nv {
+    white-space: nowrap;
+    width: auto;
+    padding: 8px 11px;
+  }
+
+  .cols {
+    grid-template-columns: 1fr;
+  }
+
+  main {
+    padding: 18px 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  .top {
+    gap: 8px;
+  }
+
+  .top h1 {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .kv {
+    grid-template-columns: 110px minmax(0, 1fr);
+    padding: 14px 16px;
+    gap: 8px 10px;
+  }
+}
