@@ -1,0 +1,45 @@
+# Kịch bản demo QLVHXH (khoảng 15 phút)
+
+Chuẩn bị: dựng CSDL mới theo README (01 → 14), chạy backend và frontend, mở `http://localhost:5173`. Mật khẩu mọi tài khoản demo: `Demo@123`. Nên mở 2 trình duyệt (hoặc 1 cửa sổ ẩn danh) để đổi vai trò nhanh.
+
+| Tài khoản | Vai trò |
+|---|---|
+| `pct.vhxh` | Phó Chủ tịch UBND |
+| `tp.vhxh` | Trưởng phòng VH – XH |
+| `ptp.vhxh` | Phó Trưởng phòng (mảng Y tế, Giáo dục, KHCN) |
+| `cv.noivu` | CV Nội vụ – Văn thư |
+| `cv.yte`, `cv.giaoduc`, `cv.vhxh`, `cv.khcn`, `cv.dttg` | Chuyên viên theo lĩnh vực |
+
+## Phần 1 – Đăng nhập, phân quyền, Hôm nay (Sprint 1) – 2 phút
+
+1. Đăng nhập sai mật khẩu → thông báo chung "Tên đăng nhập hoặc mật khẩu không đúng" (không lộ tài khoản có tồn tại hay không).
+2. Đăng nhập `tp.vhxh` → trang **Hôm nay**: ô số liệu toàn phòng, hồ sơ chờ, thông báo.
+3. Hỏi tình hình: bấm gợi ý **"Việc nào đang quá hạn?"** → danh sách việc quá hạn toàn phòng, có dòng "Phạm vi · Bộ lọc · Dữ liệu lúc". Gõ **"Lĩnh vực Giáo dục có việc nào quá hạn?"** → chỉ còn việc Giáo dục. Gõ **"Theo nghị định 30 có được ký thay không?"** → hệ thống từ chối, không suy đoán pháp lý.
+
+## Phần 2 – Văn bản đến, sổ, văn bản đi (Sprint 2) – 5 phút
+
+4. Đăng nhập `cv.noivu` (Văn thư) → **Văn bản đến** → **+ Tiếp nhận**: chọn Sở Y tế, số ký hiệu, ngày, đính kèm PDF, để chọn "Vào sổ ngay" → thông báo "đã vào sổ đến số …".
+5. Tiếp nhận lại đúng văn bản đó (gõ số ký hiệu có khoảng trắng) → bị chặn trùng.
+6. Mở chi tiết → **Tải về** tệp; **Hiệu chỉnh** trích yếu (bắt buộc lý do vì đã vào sổ).
+7. **Sổ và tra cứu**: bấm thẻ sổ để lọc; **Khóa sổ** (nhập lý do) → Văn thư không có nút mở lại.
+8. Đăng nhập `cv.yte` → **Văn bản đi** → **+ Soạn dự thảo** (chỉ chọn được lĩnh vực Y tế), trình Trưởng phòng.
+9. `tp.vhxh` → **Hồ sơ chờ ký** → Phê duyệt. Trang Văn bản đi: TP **không** có nút phát hành.
+10. `cv.noivu` → **Cấp số & Phát hành** → hệ thống tự cấp số dạng `nn/BC-VHXH`.
+11. `cv.giaoduc` → Sổ và tra cứu: không thấy văn bản Y tế vừa tạo (lọc theo quyền).
+
+## Phần 3 – Điều hành (Sprint 3) – 7 phút
+
+12. `tp.vhxh` → **Theo dõi nhiệm vụ**: bảng theo lĩnh vực / người xử lý; bấm ô **Quá hạn** để lọc.
+13. **+ Giao việc** cho CV Y tế, hạn 5 ngày, ưu tiên Cao → CV Y tế nhận thông báo.
+14. Mở việc vừa giao → **Chuyển việc** cho CV Giáo dục (bắt buộc lý do).
+15. **Tổng hợp giao ban** → **Tháng này**: nhãn xanh "Số liệu đã đối chiếu khớp", dòng TỔNG CỘNG; **Xuất CSV** mở bằng Excel; nhập nhận xét → **Lưu báo cáo** → **Chốt báo cáo**.
+16. **Lịch họp lãnh đạo** → **+ Lập lịch họp**: chọn thành phần (CV Y tế, Văn thư làm Thư ký), gắn tài liệu mã `1` → mở chi tiết cuộc họp; **Giao việc sau họp**.
+17. `cv.yte` → Thông báo "Bạn được mời dự họp" → mở cuộc họp → **Tham dự**.
+18. `cv.yte` → **Hồ sơ chờ xử lý** → văn bản 1520/SYT-NVY → **Bắt đầu xử lý** (nhãn Đang xử lý) → ghi kết quả → **Hoàn thành xử lý** → văn bản chuyển Hoàn thành, TP nhận thông báo.
+19. `pct.vhxh` → Tổng hợp giao ban: xem được nhưng không có nút lưu / chốt (chỉ Trưởng phòng).
+
+## Câu hỏi thường gặp khi demo
+
+- *Vì sao CV mở link cuộc họp / văn bản không liên quan thì báo "không tìm thấy"?* Theo đặc tả §1.3: ngoài quyền xem trả 404 để không lộ thông tin có tồn tại.
+- *Số liệu giao ban lấy ở đâu, có tin được không?* Tính trong CSDL từ bảng nhiệm vụ, mỗi việc thuộc đúng một cột; hệ thống tự đối chiếu trước khi in. Báo cáo đã lưu là ảnh chụp số liệu tại thời điểm chốt.
+- *Hỏi tình hình có dùng AI không?* Không. Phân tích câu hỏi bằng quy tắc từ khóa và chỉ truy vấn dữ liệu trong quyền của người hỏi.
