@@ -1,42 +1,18 @@
-import { DOC_HANDLING_STATUS, DOC_WORKFLOW_LABELS } from "../config/constants.js";
-import {
-  getDirectionDocuments,
-  getPendingApprovals,
-  getUnreadNotificationCount,
-  getUserNotifications,
-  getWaitingDocuments,
-} from "../services/docMockService.js";
 import {
   canApproveDocuments,
   canApproveExtensions,
   isLeader,
   store,
 } from "../state/store.js";
-import { addDaysFromToday, formatDate, getTodayMidnight, timeAgo } from "../utils/date.js";
+import { getTodayMidnight, hoursSinceDb, timeAgo } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
-
-function renderDocPreviewRow(doc) {
-  const isOverdue = doc.due !== null && doc.due < 0;
-  return `<button type="button" class="row" data-action="open-doc" data-id="${doc.id}">
-    <b>${esc(doc.sym)} ${doc.sec ? pill("Mật", "rd") : ""}</b>
-    ${
-      doc.due === null
-        ? "<span></span>"
-        : pill(
-            isOverdue ? `Quá hạn ${-doc.due} ngày` : `Hạn ${formatDate(addDaysFromToday(doc.due))}`,
-            isOverdue ? "rd" : "",
-          )
-    }
-    <span class="mu">${esc(doc.sum)} · ${esc(DOC_WORKFLOW_LABELS[doc.r] || doc.r)}</span>
-    <span>${pill(DOC_HANDLING_STATUS[doc.st] || doc.st, doc.st === "DOING" ? "am" : "")}</span>
-  </button>`;
-}
+import { renderWaitingDocRow } from "./docsPage.js";
 
 function buildSummaryCards() {
   const leader = isLeader();
   const canAppr = canApproveDocuments();
   const canExt = canApproveExtensions();
-  const userId = store.user.id;
+  const apiCards = store.todayCards || {};
 
   const activeSummary = (leader ? store.scopeSummary : store.mineSummary) || {
     overdue: 0,
@@ -57,7 +33,7 @@ function buildSummaryCards() {
   const cards = [];
 
   if (canAppr) {
-    const apprCount = getPendingApprovals(userId, store.roleCode, canAppr).length;
+    const apprCount = Number(apiCards.pending_sign || 0);
     cards.push({
       label: "Hồ sơ chờ ký",
       value: apprCount,
@@ -91,7 +67,7 @@ function buildSummaryCards() {
   if (leader) {
     cards.push({
       label: "Văn bản cần chỉ đạo",
-      value: getDirectionDocuments(userId).length,
+      value: Number(apiCards.need_direction_docs ?? store.directionTotal ?? 0),
       variant: "",
       action: "nav-docs-dir",
     });
@@ -99,14 +75,14 @@ function buildSummaryCards() {
 
   cards.push({
     label: "Hồ sơ chờ tôi",
-    value: getWaitingDocuments(userId).length,
+    value: Number(store.waitingTotal || apiCards.waiting_me || 0),
     variant: "",
     action: "nav",
     view: "docs",
   });
 
   if (leader) {
-    const pendingExtCount = store.roleCode === "PCT" ? 0 : canExt ? 1 : 0;
+    const pendingExtCount = canExt ? Number(apiCards.pending_extensions || 0) : 0;
     cards.push({
       label: "Đề xuất gia hạn chờ duyệt",
       value: pendingExtCount,
@@ -129,11 +105,10 @@ function buildSummaryCards() {
 
 export function renderTodayPage() {
   const leader = isLeader();
-  const userId = store.user.id;
-  const allNotes = getUserNotifications(userId);
-  const unreadCount = getUnreadNotificationCount(userId);
+  const allNotes = store.notifications || [];
+  const unreadCount = store.unreadNotifications || 0;
   const shownNotes = store.showAllNotes ? allNotes : allNotes.slice(0, 5);
-  const waitingDocs = getWaitingDocuments(userId).slice(0, 4);
+  const waitingDocs = (store.waitingDocs || []).slice(0, 4);
 
   const dueSoonThreshold =
     store.mineSummary?.due_soon_working_days ??
@@ -194,7 +169,7 @@ export function renderTodayPage() {
         </h2>
         ${
           waitingDocs.length
-            ? waitingDocs.map(renderDocPreviewRow).join("")
+            ? waitingDocs.map(renderWaitingDocRow).join("")
             : '<div class="empty">Không có hồ sơ nào đang chờ bạn xử lý.</div>'
         }
       </section>
@@ -235,11 +210,14 @@ export function renderTodayPage() {
         shownNotes.length
           ? shownNotes
               .map(
-                (n) => `<button type="button" class="row" data-action="read-note" data-uid="${n.uid}">
-                  <span style="${n.read ? "" : "font-weight:700"}">
-                    ${n.read ? "" : '<i class="dot"></i>'}${esc(n.title)}
+                (n) => `<button type="button" class="row" data-action="read-note"
+                    data-uid="${esc(n.notification_id)}"
+                    data-entity-type="${esc(n.entity_type || "")}"
+                    data-entity-id="${Number(n.entity_id) || ""}">
+                  <span style="${n.is_read ? "" : "font-weight:700"}">
+                    ${n.is_read ? "" : '<i class="dot"></i>'}${esc(n.title)}
                   </span>
-                  <span class="mu">${timeAgo(n.hoursAgo)}</span>
+                  <span class="mu">${timeAgo(hoursSinceDb(n.created_at))}</span>
                   <span class="mu" style="grid-column:1/-1">${esc(n.message)}</span>
                 </button>`,
               )

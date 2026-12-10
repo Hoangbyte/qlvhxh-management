@@ -321,6 +321,27 @@ describe("Task 2.4.2 – luồng thành công Sprint 2 (API thật, có ghi dữ
       assert.equal(reg2.json.data.book_number, reg1.json.data.book_number);
     });
 
+    it("B07f danh mục cho giao diện và lọc theo độ khẩn / sổ (2.1.4)", async () => {
+      const lk = await api("/api/documents/lookups", { token: t.vt });
+      assert.equal(lk.status, 200, JSON.stringify(lk.json));
+      assert.equal(lk.json.data.doc_types.find((x) => x.doc_type_id === 1)?.name, "Công văn");
+      assert.ok(lk.json.data.organizations.length >= 5);
+      assert.equal(lk.json.data.fields.length, 6);
+
+      const urgent = await api("/api/documents?urgency=URGENT&page_size=100", { token: t.vt });
+      assert.equal(urgent.status, 200);
+      assert.ok(urgent.json.data.every((d) => d.urgency === "URGENT"));
+
+      const detail = await api(`/api/documents/${s7.id}`, { token: t.vt });
+      const byBook = await api(`/api/documents?book_id=${detail.json.data.book_id}&page_size=100`, { token: t.vt });
+      assert.equal(byBook.status, 200);
+      assert.ok(byBook.json.data.some((d) => d.document_id === s7.id));
+      assert.ok(byBook.json.data.every((d) => d.book_code === detail.json.data.book_code));
+
+      const bad = await api("/api/documents?urgency=RAT_GAP", { token: t.vt });
+      assert.equal(bad.status, 400);
+    });
+
     it("B07e đã vào sổ: đổi số ký hiệu bị khóa (409), hiệu chỉnh thiếu lý do (400), có lý do thì được (200)", async () => {
       const locked = await api(`/api/documents/incoming/${s7.id}`, {
         token: t.vt, method: "PUT", body: { symbol: "1/DOI-SO", reason: "thử" },

@@ -97,3 +97,24 @@ export function timeAgo(hours) {
   if (hours < 24) return `${Math.round(hours)} giờ trước`;
   return `${Math.round(hours / 24)} ngày trước`;
 }
+
+/**
+ * Hiển thị thời điểm lấy từ CSDL. Cột DATETIME2 lưu giờ địa phương nhưng driver mssql trả về
+ * kèm "Z", nên lấy nguyên phần ngày giờ trong chuỗi, không đổi múi giờ lần nữa.
+ */
+export function formatDbDateTime(value) {
+  if (!value) return "—";
+  const text = typeof value === "string" ? value : new Date(value).toISOString();
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(text);
+  if (!m) return "—";
+  return m[4] ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/** Số giờ đã trôi qua kể từ thời điểm lưu trong CSDL (giờ địa phương). */
+export function hoursSinceDb(value) {
+  if (!value) return 0;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value));
+  if (!m) return 0;
+  const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  return Math.max(0, (Date.now() - local.getTime()) / 3600000);
+}

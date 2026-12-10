@@ -212,10 +212,17 @@ async function searchDocuments({
   status,
   dateFrom,
   dateTo,
+  urgency,
+  bookId,
+  year,
   page = 1,
   pageSize = 20,
 }) {
   const normalizedDirection = normalizeDirection(direction);
+  // 2.1.4: lọc thêm theo độ khẩn, sổ, năm (sp_search_documents của 2.1.2 đã hỗ trợ)
+  const normalizedUrgencyFilter = normalizeUrgency(urgency, null);
+  const parsedBookId = parseOptionalPositiveInt(bookId, "Mã sổ văn bản (book_id)");
+  const parsedYear = parseOptionalYear(year, "Năm");
   const parsedBookNumber = parseOptionalPositiveInt(bookNumber, "Số văn bản");
   const parsedOrgId = parseOptionalPositiveInt(orgId, "Cơ quan ban hành");
   const parsedFieldId = parseOptionalPositiveInt(fieldId, "Mã lĩnh vực");
@@ -275,6 +282,9 @@ async function searchDocuments({
     .input("date_to", sql.Date, parsedDateTo)
     .input("page", sql.Int, p)
     .input("page_size", sql.Int, ps)
+    .input("urgency", sql.VarChar(10), normalizedUrgencyFilter)
+    .input("book_id", sql.Int, parsedBookId)
+    .input("year", sql.SmallInt, parsedYear)
     .execute("dbo.sp_search_documents");
 
   const rows = result.recordset || [];
@@ -289,6 +299,20 @@ async function searchDocuments({
       total_rows: totalRows,
     },
   };
+}
+
+// 2.1.4 / 2.2.3: danh mục cho biểu mẫu giao diện (loại văn bản, cơ quan ban hành, lĩnh vực),
+// để frontend không phải tự khai báo mã cứng lệch với CSDL.
+async function listDocumentLookups({ userId, roleId }) {
+  const pool = await getPool();
+  await assertDocumentSearchPermission(pool, userId, roleId);
+  const result = await pool.request().query(`
+    SELECT doc_type_id, code, name, abbreviation FROM dbo.document_types ORDER BY doc_type_id;
+    SELECT org_id, name, short_name, org_type FROM dbo.organizations WHERE is_active = 1 ORDER BY org_id;
+    SELECT field_id, code, name FROM dbo.fields WHERE is_active = 1 ORDER BY field_id;
+  `);
+  const [docTypes = [], organizations = [], fields = []] = result.recordsets || [];
+  return { doc_types: docTypes, organizations, fields };
 }
 
 async function listDocumentBooks({ userId, roleId, direction, bookYear }) {
@@ -1113,6 +1137,7 @@ async function issueOutgoingDocument({ userId, roleId, documentId, bookId, ipAdd
 module.exports = {
   searchDocuments,
   listDocumentBooks,
+  listDocumentLookups,
   listIncomingRegister,
   listOutgoingRegister,
   getDocumentDetail,

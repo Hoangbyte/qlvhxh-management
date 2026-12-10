@@ -22,10 +22,25 @@ router.get("/", async (req, res, next) => {
       status: req.query.status,
       dateFrom: req.query.date_from,
       dateTo: req.query.date_to,
+      urgency: req.query.urgency,
+      bookId: req.query.book_id,
+      year: req.query.year,
       page: req.query.page,
       pageSize: req.query.page_size,
     });
     return sendSuccess(res, result.items, 200, result.meta);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/lookups", async (req, res, next) => {
+  try {
+    const data = await documentService.listDocumentLookups({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+    });
+    return sendSuccess(res, data);
   } catch (error) {
     return next(error);
   }

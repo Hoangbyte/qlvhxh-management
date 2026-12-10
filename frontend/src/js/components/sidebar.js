@@ -1,5 +1,4 @@
 import emblemUrl from "../../assets/img/emblem-vhxh.svg";
-import { getWaitingDocuments } from "../services/docMockService.js";
 import { canApproveDocuments, isLeader, store } from "../state/store.js";
 import { esc } from "../utils/dom.js";
 
@@ -17,7 +16,7 @@ function futureSprintItem(label, sprintNumber) {
 }
 
 export function renderSidebar() {
-  const waitingCount = getWaitingDocuments(store.user.id).length;
+  const waitingCount = Number(store.waitingTotal || 0);
   const leader = isLeader();
   const canAppr = canApproveDocuments();
 

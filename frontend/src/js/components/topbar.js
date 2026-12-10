@@ -1,11 +1,10 @@
 import { VIEW_TITLES } from "../config/constants.js";
-import { getUnreadNotificationCount } from "../services/docMockService.js";
 import { store } from "../state/store.js";
 import { formatDate } from "../utils/date.js";
 import { esc } from "../utils/dom.js";
 
 export function renderTopbar() {
-  const unread = getUnreadNotificationCount(store.user.id);
+  const unread = Number(store.unreadNotifications || 0);
   const roles = store.availableRoles || [];
   const pageTitle =
     store.view === "tasks" && store.params.title

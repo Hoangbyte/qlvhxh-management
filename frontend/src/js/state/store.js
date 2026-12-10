@@ -41,9 +41,25 @@ export const store = {
   conflictReload: false,
   savingTask: false,
 
-  // Dữ liệu văn bản Sprint 2 dùng bộ dữ liệu demo phía frontend.
+  // Dữ liệu văn bản Sprint 2 lấy từ API /api/documents (2.1.4, 2.2.3).
   documentItems: [],
+  documentsTotal: 0,
   documentsLoading: false,
+  documentsError: "",
+  docRequestId: 0,
+  docDetail: null,
+  docDetailLoading: false,
+  docDetailError: "",
+  docBusy: false,
+  docEditOpen: false,
+  // Thông báo và số liệu Hôm nay từ API /api/notifications, /api/dashboard/*
+  notifications: [],
+  unreadNotifications: 0,
+  todayCards: null,
+  waitingDocs: [],
+  waitingTotal: 0,
+  directionDocs: [],
+  directionTotal: 0,
   docFilters: {
     direction: "",
     bookId: "",
@@ -115,6 +131,31 @@ export function clearSession() {
   store.backStack = null;
   store.taskRequestId += 1;
   store.detailRequestId += 1;
+  store.docRequestId += 1;
+  store.documentItems = [];
+  store.docDetail = null;
+  store.notifications = [];
+  store.unreadNotifications = 0;
+  store.todayCards = null;
+  store.waitingDocs = [];
+  store.waitingTotal = 0;
+  store.directionDocs = [];
+  store.directionTotal = 0;
+}
+
+/**
+ * Kiểm tra vai trò đang hoạt động có quyền chức năng hay không, theo danh sách quyền
+ * backend trả về khi đăng nhập (/api/auth/me). Chỉ dùng để ẩn/hiện nút; backend vẫn kiểm tra lại.
+ * actions: một ký tự hoặc mảng ký tự hành động (X, S, C, G, D).
+ */
+export function hasPermission(functionCode, actions = null) {
+  const list = Array.isArray(actions) ? actions : actions ? [actions] : null;
+  return (store.permissions || []).some(
+    (p) =>
+      p.function_code === functionCode &&
+      p.is_usable_now !== false &&
+      (!list || list.includes(p.action)),
+  );
 }
 
 /** Kiểm tra vai trò hiện tại có thuộc nhóm Lãnh đạo (PCT, TP, PTP) hay không */

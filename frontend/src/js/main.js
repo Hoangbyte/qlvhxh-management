@@ -28,10 +28,13 @@ import {
   switchUserRole,
 } from "./services/authService.js";
 import {
+  fetchDirectionDocuments,
+  fetchNotifications,
+  fetchTodayCards,
+  fetchWaitingDocuments,
   markAllNotificationsRead,
   markNotificationRead,
-  updateDocumentStatus,
-} from "./services/docMockService.js";
+} from "./services/notificationService.js";
 import {
   checkBackendHealth,
   fetchTaskDetail,
@@ -39,13 +42,19 @@ import {
   patchTaskProgress,
 } from "./services/taskService.js";
 import {
+  clearDocumentCaches,
   createOutgoingDraft,
-  getDocumentBooks,
+  downloadAttachment,
+  fetchDocumentBooks,
+  fetchDocumentDetail,
   issueOutgoingDocument,
+  loadDocumentLookups,
   receiveIncomingDocument,
   registerIncomingDocument,
   searchDocuments,
-  toggleBookStatus,
+  submitOutgoingDocument,
+  updateIncomingDocument,
+  uploadAttachment,
 } from "./services/documentService.js";
 import { applySession, canApproveExtensions, clearSession, isLeader, store } from "./state/store.js";
 import { $, toast } from "./utils/dom.js";
@@ -138,8 +147,38 @@ async function refreshHealthStatus() {
   if (!store.user) renderApp();
 }
 
+/** Thông báo + hồ sơ chờ + số liệu Hôm nay từ API (dùng cho topbar, sidebar, trang Hôm nay). */
+async function loadSidebarData() {
+  if (!store.sessionId) return;
+  const sid = store.sessionId;
+  const leader = isLeader();
+  const results = await Promise.allSettled([
+    fetchNotifications({ pageSize: 20 }),
+    fetchWaitingDocuments({ pageSize: 50 }),
+    leader ? fetchDirectionDocuments({ pageSize: 50 }) : Promise.resolve({ items: [], total: 0 }),
+    fetchTodayCards(),
+  ]);
+  if (sid !== store.sessionId) return;
+  const [notes, waiting, direction, cards] = results;
+  if (notes.status === "fulfilled") {
+    store.notifications = notes.value.items;
+    store.unreadNotifications = notes.value.unreadTotal;
+  }
+  if (waiting.status === "fulfilled") {
+    store.waitingDocs = waiting.value.items;
+    store.waitingTotal = waiting.value.total;
+  }
+  if (direction.status === "fulfilled") {
+    store.directionDocs = direction.value.items;
+    store.directionTotal = direction.value.total;
+  }
+  if (cards.status === "fulfilled") store.todayCards = cards.value;
+  renderApp();
+}
+
 async function loadDashboardSummaries() {
   if (!store.sessionId) return;
+  void loadSidebarData();
   try {
     const minePromise = fetchTasks({ scope: "mine", pageSize: 50 });
     const scopePromise = isLeader()
@@ -211,31 +250,97 @@ async function loadTaskDetail(taskId) {
 }
 
 async function loadDocumentItems() {
+  const reqId = ++store.docRequestId;
+  const sid = store.sessionId;
   store.documentsLoading = true;
+  store.documentsError = "";
   renderApp();
 
   const query = { ...store.docFilters };
   if (store.view === "incoming") query.direction = "IN";
   if (store.view === "outgoing") query.direction = "OUT";
-  if (store.view === "registry" && store.activeBookTab) {
-    query.bookId = store.docFilters.bookId;
-  }
+  if (store.view !== "registry") query.bookId = "";
 
   try {
-    const result = await searchDocuments(query, {
-      roleCode: store.roleCode,
-      user: store.user,
-      activeDelegations: store.activeDelegations,
-    });
-    store.documentItems = result.items;
+    // Danh mục và sổ chỉ cần tải một lần cho các biểu mẫu / thẻ sổ.
+    await Promise.all([
+      loadDocumentLookups(),
+      store.view === "registry" ? fetchDocumentBooks() : Promise.resolve(),
+    ]);
+    const result = await searchDocuments(query);
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.documentItems = result.items;
+      store.documentsTotal = result.total;
+    }
+  } catch (error) {
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.documentItems = [];
+      store.documentsTotal = 0;
+      store.documentsError = error.message || "Không tải được danh sách văn bản.";
+    }
   } finally {
-    store.documentsLoading = false;
-    renderApp();
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.documentsLoading = false;
+      renderApp();
+    }
   }
 }
 
-function getDocumentActor() {
-  return { ...store.user, roleName: store.activeRole?.name || "" };
+async function loadDocDetail(documentId) {
+  const reqId = ++store.docRequestId;
+  const sid = store.sessionId;
+  store.docDetail = null;
+  store.docDetailLoading = true;
+  store.docDetailError = "";
+  store.docEditOpen = false;
+  renderApp();
+  try {
+    const detail = await fetchDocumentDetail(documentId);
+    if (reqId === store.docRequestId && sid === store.sessionId) store.docDetail = detail;
+  } catch (error) {
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.docDetailError =
+        error.status === 404
+          ? "Không tìm thấy văn bản hoặc bạn không có quyền xem văn bản này."
+          : error.message || "Không tải được chi tiết văn bản.";
+    }
+  } finally {
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.docDetailLoading = false;
+      renderApp();
+    }
+  }
+}
+
+/** Sau một thao tác ghi: tải lại đúng màn hình đang mở và số liệu thanh bên. */
+async function refreshAfterDocChange() {
+  if (store.view === "doc" && store.params.id) {
+    await loadDocDetail(store.params.id);
+  } else if (["incoming", "registry", "outgoing"].includes(store.view)) {
+    await loadDocumentItems();
+  }
+  void loadSidebarData();
+}
+
+/** Chạy một thao tác văn bản: khóa nút, báo lỗi từ API (409/403/400) lên màn hình. */
+async function runDocAction(fn, successMessage) {
+  if (store.docBusy) return;
+  store.docBusy = true;
+  store.error = "";
+  renderApp();
+  try {
+    const result = await fn();
+    store.docBusy = false;
+    const message = typeof successMessage === "function" ? successMessage(result) : successMessage;
+    if (message) toast(message);
+    await refreshAfterDocChange();
+    return result;
+  } catch (error) {
+    store.docBusy = false;
+    store.error = error.message || "Thao tác không thành công.";
+    renderApp();
+    return undefined;
+  }
 }
 
 function resetDocumentFilters() {
@@ -251,7 +356,6 @@ function resetDocumentFilters() {
     toDate: "",
     keyword: "",
   };
-  store.activeBookTab = "";
   void loadDocumentItems();
 }
 
@@ -359,7 +463,12 @@ function navigate(view, params = {}) {
     const scopeName = view === "tasks" && params.all ? "all" : "mine";
     void loadTaskList(scopeName);
   } else if (["incoming", "registry", "outgoing"].includes(view)) {
+    store.incomingFormOpen = false;
+    store.outgoingFormOpen = false;
+    store.docFilters = { ...store.docFilters, direction: "", bookId: "", status: "", keyword: "" };
     void loadDocumentItems();
+  } else if (view === "docs") {
+    void loadSidebarData();
   } else if (view === "appr") {
     void loadApprovals();
   } else if (view === "extensions") {
@@ -383,6 +492,8 @@ function openDetail(view, params) {
 
   if (view === "task") {
     void loadTaskDetail(params.id);
+  } else if (view === "doc") {
+    void loadDocDetail(params.id);
   }
 }
 
@@ -408,6 +519,10 @@ function goBack() {
     void loadApprovals();
   } else if (store.view === "extensions") {
     void loadExtensions();
+  } else if (["incoming", "registry", "outgoing"].includes(store.view)) {
+    void loadDocumentItems();
+  } else if (store.view === "docs") {
+    void loadSidebarData();
   }
 }
 
@@ -447,6 +562,7 @@ async function handleSwitchRole(roleId) {
   try {
     const sessionData = await switchUserRole(roleId);
     applySession(sessionData);
+    clearDocumentCaches();
     store.rolePopoverOpen = false;
     navigate("today");
     toast(`Đã chuyển sang vai trò ${store.activeRole.name}`);
@@ -467,6 +583,7 @@ async function handleLogout() {
     warning = `Đã thoát khỏi giao diện (${error.message})`;
   }
   clearSession();
+  clearDocumentCaches();
   store.view = "login";
   store.error = warning;
   renderApp();
@@ -595,43 +712,43 @@ document.addEventListener("click", (event) => {
       break;
 
     case "register-incoming":
-      try {
-        registerIncomingDocument(target.dataset.id, getDocumentActor());
-        void loadDocumentItems();
-        toast("Đã vào sổ văn bản đến trong dữ liệu demo");
-      } catch (error) {
-        store.error = error.message;
-        renderApp();
-      }
+      void runDocAction(
+        () => registerIncomingDocument(target.dataset.id),
+        (r) => `Đã vào sổ văn bản đến: số ${r?.book_number ?? ""}`,
+      );
       break;
 
     case "issue-outgoing":
-      try {
-        issueOutgoingDocument(target.dataset.id, getDocumentActor());
-        void loadDocumentItems();
-        toast("Đã cấp số trong dữ liệu demo");
-      } catch (error) {
-        store.error = error.message;
-        renderApp();
-      }
+      void runDocAction(
+        () => issueOutgoingDocument(target.dataset.id),
+        (r) => `Đã cấp số và phát hành: ${r?.symbol || `số ${r?.book_number ?? ""}`}`,
+      );
       break;
 
     case "select-book-tab": {
-      const book = getDocumentBooks().find((item) => item.code === target.dataset.code);
-      store.activeBookTab = store.activeBookTab === target.dataset.code ? "" : target.dataset.code;
-      store.docFilters.bookId = store.activeBookTab ? String(book?.book_id || "") : "";
+      const bookId = String(target.dataset.bookId || "");
+      store.docFilters.bookId = store.docFilters.bookId === bookId ? "" : bookId;
       void loadDocumentItems();
       break;
     }
 
-    case "toggle-book-lock":
-      try {
-        const book = toggleBookStatus(target.dataset.bookId, store.user?.full_name);
-        renderApp();
-        toast(`${book.name}: ${book.is_active ? "đã mở" : "đã khóa"} trong dữ liệu demo`);
-      } catch (error) {
-        store.error = error.message;
-        renderApp();
+    case "toggle-doc-edit":
+      store.docEditOpen = !store.docEditOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "download-attachment":
+      if (store.docDetail) {
+        const att = (store.docDetail.attachments || []).find(
+          (a) => String(a.attachment_id) === String(target.dataset.id),
+        );
+        if (att) {
+          downloadAttachment(store.docDetail.document_id, att).catch((error) => {
+            store.error = error.message;
+            renderApp();
+          });
+        }
       }
       break;
 
@@ -682,20 +799,28 @@ document.addEventListener("click", (event) => {
       break;
 
     case "read-all-notes":
-      markAllNotificationsRead(store.user.id);
-      renderApp();
-      toast("Đã đánh dấu tất cả thông báo là đã đọc");
+      markAllNotificationsRead()
+        .then(() => {
+          toast("Đã đánh dấu tất cả thông báo là đã đọc");
+          return loadSidebarData();
+        })
+        .catch((error) => toast(error.message));
       break;
 
     case "read-note": {
-      const note = markNotificationRead(target.dataset.uid);
-      if (note?.entityType === "TASK" && note.entityId) {
-        openDetail("task", { id: note.entityId });
-      } else if (note?.entityType === "DOC" && note.entityId) {
-        openDetail("doc", { id: note.entityId });
-      } else {
-        renderApp();
-        toast("Thông báo này chưa liên kết tới một trang chi tiết.");
+      const entityType = target.dataset.entityType;
+      const entityId = Number(target.dataset.entityId) || 0;
+      void markNotificationRead(target.dataset.uid)
+        .catch(() => {})
+        .then(() => loadSidebarData());
+      if (entityType === "TASK" && entityId) {
+        openDetail("task", { id: entityId });
+      } else if (entityType === "DOCUMENT" && entityId) {
+        openDetail("doc", { id: entityId });
+      } else if (entityType === "APPROVAL") {
+        navigate("appr");
+      } else if (entityType === "EXTENSION") {
+        navigate("extensions");
       }
       break;
     }
@@ -780,42 +905,63 @@ document.addEventListener("submit", (event) => {
   } else if (formType === "update-task") {
     void handleTaskUpdateSubmit(form);
   } else if (formType === "receive-incoming") {
-    try {
-      receiveIncomingDocument(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+    const fd = new FormData(form);
+    const file = fd.get("attachment");
+    const values = Object.fromEntries(fd.entries());
+    void runDocAction(async () => {
+      const created = await receiveIncomingDocument(values);
+      if (file && file.size > 0 && !created.is_duplicate) {
+        await uploadAttachment(created.document_id, file, { kind: "MAIN" });
+      }
       store.incomingFormOpen = false;
-      store.error = "";
-      void loadDocumentItems();
-      toast("Đã tiếp nhận văn bản vào dữ liệu demo trên trình duyệt");
-    } catch (error) {
-      store.error = error.message;
-      renderApp();
-    }
+      return created;
+    }, (r) =>
+      r?.is_duplicate
+        ? "Văn bản đã có trong hệ thống: đã ghi thêm một lần nhận."
+        : r?.book_number
+          ? `Đã tiếp nhận và vào sổ đến số ${r.book_number}.`
+          : "Đã tiếp nhận văn bản đến.");
   } else if (formType === "create-outgoing") {
-    try {
-      createOutgoingDraft(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+    const fd = new FormData(form);
+    const file = fd.get("attachment");
+    const values = Object.fromEntries(fd.entries());
+    void runDocAction(async () => {
+      const draft = await createOutgoingDraft(values);
+      if (file && file.size > 0) {
+        await uploadAttachment(draft.document_id, file, { kind: "MAIN" });
+      }
+      let submitted = null;
+      if (values.submit_now) {
+        submitted = await submitOutgoingDocument(draft.document_id, values.approver_id);
+      }
       store.outgoingFormOpen = false;
-      store.error = "";
-      void loadDocumentItems();
-      toast("Đã tạo dự thảo trong dữ liệu demo trên trình duyệt");
-    } catch (error) {
-      store.error = error.message;
+      return { draft, submitted };
+    }, (r) => (r?.submitted ? "Đã tạo dự thảo và trình lãnh đạo duyệt ký." : "Đã lưu dự thảo."));
+  } else if (formType === "submit-outgoing") {
+    const approverId = form.querySelector('[name="approver_id"]')?.value;
+    void runDocAction(
+      () => submitOutgoingDocument(form.dataset.id, approverId),
+      "Đã trình lãnh đạo duyệt ký.",
+    );
+  } else if (formType === "update-incoming") {
+    const values = Object.fromEntries(new FormData(form).entries());
+    void runDocAction(async () => {
+      const r = await updateIncomingDocument(form.dataset.id, values);
+      store.docEditOpen = false;
+      return r;
+    }, "Đã lưu thông tin văn bản đến.");
+  } else if (formType === "upload-attachment") {
+    const file = new FormData(form).get("attachment");
+    if (!file || !file.size) {
+      store.error = "Vui lòng chọn tệp cần tải lên.";
       renderApp();
+      return;
     }
+    void runDocAction(() => uploadAttachment(form.dataset.id, file), "Đã tải tệp lên.");
   } else if (formType === "decide-approval") {
     void handleApprovalDecision(form);
   } else if (formType === "decide-extension") {
     void handleExtensionDecision(form);
-  } else if (formType === "update-doc") {
-    const docId = Number(form.dataset.id);
-    const status = $("#doc-status-select", form)?.value || "PENDING";
-    updateDocumentStatus(docId, status);
-    if (status === "DONE") {
-      toast("Đã hoàn tất xử lý hồ sơ");
-      goBack();
-    } else {
-      toast("Đã lưu trạng thái xử lý hồ sơ");
-      renderApp();
-    }
   }
 });
 
