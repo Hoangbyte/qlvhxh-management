@@ -17,6 +17,9 @@ GO
 --   dbo.fn_audit_trail           SELECT   2.3.1 lịch sử thao tác
 --   dbo.sp_search_documents      EXECUTE  2.1.3 tra cứu
 --   dbo.sp_register_incoming     EXECUTE  2.1.3 vào sổ văn bản đến
+--   dbo.sp_receive_incoming      EXECUTE  2.1.3 tiếp nhận văn bản đến (chống trùng, xác minh)
+--   dbo.sp_update_incoming       EXECUTE  2.1.3 sửa văn bản đến (khóa trường định danh sau khi vào sổ)
+--   dbo.sp_verify_incoming       EXECUTE  2.1.3 xác minh văn bản thiếu số ký hiệu / ngày
 --   dbo.sp_direct_document       EXECUTE  2.3.1 chỉ đạo văn bản
 --   dbo.sp_decide_approval       EXECUTE  2.3.1/2.2.4 duyệt, trả lại, chuyển
 --   dbo.sp_request_extension     EXECUTE  2.3.1 xin gia hạn
@@ -55,6 +58,9 @@ GRANT SELECT ON OBJECT::dbo.fn_task_deadline TO ' + @QuotedPrincipal + N';
 GRANT SELECT ON OBJECT::dbo.fn_audit_trail TO ' + @QuotedPrincipal + N';
 GRANT EXECUTE ON OBJECT::dbo.sp_search_documents TO ' + @QuotedPrincipal + N';
 GRANT EXECUTE ON OBJECT::dbo.sp_register_incoming TO ' + @QuotedPrincipal + N';
+GRANT EXECUTE ON OBJECT::dbo.sp_receive_incoming TO ' + @QuotedPrincipal + N';
+GRANT EXECUTE ON OBJECT::dbo.sp_update_incoming TO ' + @QuotedPrincipal + N';
+GRANT EXECUTE ON OBJECT::dbo.sp_verify_incoming TO ' + @QuotedPrincipal + N';
 GRANT EXECUTE ON OBJECT::dbo.sp_direct_document TO ' + @QuotedPrincipal + N';
 GRANT EXECUTE ON OBJECT::dbo.sp_decide_approval TO ' + @QuotedPrincipal + N';
 GRANT EXECUTE ON OBJECT::dbo.sp_request_extension TO ' + @QuotedPrincipal + N';
@@ -87,6 +93,9 @@ BEGIN TRY
         (N''dbo.fn_audit_trail'', N''SELECT'', NULL),
         (N''dbo.sp_search_documents'', N''EXECUTE'', NULL),
         (N''dbo.sp_register_incoming'', N''EXECUTE'', NULL),
+        (N''dbo.sp_receive_incoming'', N''EXECUTE'', NULL),
+        (N''dbo.sp_update_incoming'', N''EXECUTE'', NULL),
+        (N''dbo.sp_verify_incoming'', N''EXECUTE'', NULL),
         (N''dbo.sp_direct_document'', N''EXECUTE'', NULL),
         (N''dbo.sp_decide_approval'', N''EXECUTE'', NULL),
         (N''dbo.sp_request_extension'', N''EXECUTE'', NULL),

@@ -437,18 +437,12 @@ async function getDocumentDetail({ auth, documentId, ip = null }) {
     `);
   const document = result.recordset?.[0];
   if (!document) {
-    const exists = await pool
-      .request()
-      .input("document_id", sql.Int, parsedId)
-      .query("SELECT document_id FROM dbo.documents WHERE document_id = @document_id");
-    if (!exists.recordset?.[0]) {
-      throw new AppError(404, "NOT_FOUND", "Không tìm thấy văn bản.", 50404);
-    }
+    // LỖI-09 (đặc tả §1.3): không tồn tại hoặc ngoài quyền xem đều trả 404.
     throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền xem chi tiết văn bản này.",
-      50403,
+      404,
+      "NOT_FOUND",
+      "Không tìm thấy văn bản hoặc bạn không có quyền xem.",
+      50404,
     );
   }
 

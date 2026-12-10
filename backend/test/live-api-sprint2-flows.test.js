@@ -129,7 +129,7 @@ describe("Task 2.4.2 – luồng thành công Sprint 2 (API thật, có ghi dữ
       assert.equal(dl.status, 200);
       assert.ok(dl.bytes.equals(s.pdf));
       const denied = await api(`/api/documents/${s.docId}/attachments/${s.attId}`, { token: t.gd });
-      assert.ok([403, 404].includes(denied.status), `nhận ${denied.status}`);
+      assert.equal(denied.status, 404); // LỖI-09
     });
 
     it("B05a trình Trưởng phòng ký: PENDING_APPROVAL và có trong Hồ sơ chờ ký", async () => {
@@ -234,6 +234,106 @@ describe("Task 2.4.2 – luồng thành công Sprint 2 (API thật, có ghi dữ
       });
       assert.equal(reg.status, 200, JSON.stringify(reg.json));
       assert.ok(reg.json.data.book_number > 0);
+    });
+
+    // 2.1.3 sau khi chuyển sang sp_receive_incoming / sp_update_incoming / sp_verify_incoming
+    const s7 = {};
+    const symbol7 = `713/KT-${Date.now() % 100000}`;
+    const today7 = new Date().toISOString().slice(0, 10);
+    const body7 = {
+      symbol: symbol7,
+      doc_type_id: 1,
+      summary: "Văn bản đến kiểm thử chống trùng",
+      field_id: FIELD_NOIVU,
+      issuing_org_id: 1,
+      issued_date: today7,
+      received_via: "EMAIL",
+    };
+
+    it("B07b gửi trùng (cùng cơ quan, số ký hiệu, ngày) bị chặn 409; add_receipt_if_duplicate ghi thêm lần nhận", async () => {
+      const first = await api("/api/documents/incoming", { token: t.vt, method: "POST", body: body7 });
+      assert.equal(first.status, 201, JSON.stringify(first.json));
+      s7.id = first.json.data.document_id;
+      assert.match(first.json.data.row_ver, /^0x[0-9A-Fa-f]{16}$/);
+
+      // cùng số ký hiệu nhưng có khoảng trắng: vẫn bị coi là trùng
+      const dup = await api("/api/documents/incoming", {
+        token: t.vt,
+        method: "POST",
+        body: { ...body7, symbol: symbol7.replace("/", " / ") },
+      });
+      assert.equal(dup.status, 409, JSON.stringify(dup.json));
+
+      const receipt = await api("/api/documents/incoming", {
+        token: t.vt,
+        method: "POST",
+        body: { ...body7, add_receipt_if_duplicate: true },
+      });
+      assert.equal(receipt.status, 200, JSON.stringify(receipt.json));
+      assert.equal(receipt.json.data.is_duplicate, true);
+      assert.equal(receipt.json.data.document_id, s7.id);
+    });
+
+    it("B07c thiếu số ký hiệu phải ghi lý do xác minh (400), có lý do thì tạo được và xác minh bổ sung số", async () => {
+      const missing = { ...body7, symbol: undefined, summary: "Văn bản đến thiếu số" };
+      const noNote = await api("/api/documents/incoming", { token: t.vt, method: "POST", body: missing });
+      assert.equal(noNote.status, 400);
+      const withNote = await api("/api/documents/incoming", {
+        token: t.vt,
+        method: "POST",
+        body: { ...missing, verification_note: "Bản fax mờ, chưa đọc được số" },
+      });
+      assert.equal(withNote.status, 201, JSON.stringify(withNote.json));
+      const verify = await api(`/api/documents/incoming/${withNote.json.data.document_id}/verify`, {
+        token: t.vt,
+        method: "POST",
+        body: { verification_note: "Đã gọi điện xác nhận số", symbol: `${symbol7}-B` },
+      });
+      assert.equal(verify.status, 200, JSON.stringify(verify.json));
+    });
+
+    it("B07d row_ver cũ bị từ chối (409); vào sổ tự chọn sổ, bấm lại cùng request_key không cấp số mới", async () => {
+      const detail = await api(`/api/documents/${s7.id}`, { token: t.vt });
+      assert.equal(detail.status, 200);
+      const oldVer = detail.json.data.row_ver;
+      const upd = await api(`/api/documents/incoming/${s7.id}`, {
+        token: t.vt,
+        method: "PUT",
+        body: { summary: "Sửa lần 1", row_ver: oldVer },
+      });
+      assert.equal(upd.status, 200, JSON.stringify(upd.json));
+      const stale = await api(`/api/documents/incoming/${s7.id}`, {
+        token: t.vt,
+        method: "PUT",
+        body: { summary: "Sửa bằng bản cũ", row_ver: oldVer },
+      });
+      assert.equal(stale.status, 409);
+
+      const key = `reg-${s7.id}-${Date.now()}`;
+      const reg1 = await api(`/api/documents/incoming/${s7.id}/register`, {
+        token: t.vt, method: "POST", body: { request_key: key },
+      });
+      assert.equal(reg1.status, 200, JSON.stringify(reg1.json));
+      const reg2 = await api(`/api/documents/incoming/${s7.id}/register`, {
+        token: t.vt, method: "POST", body: { request_key: key },
+      });
+      assert.equal(reg2.status, 200, JSON.stringify(reg2.json));
+      assert.equal(reg2.json.data.book_number, reg1.json.data.book_number);
+    });
+
+    it("B07e đã vào sổ: đổi số ký hiệu bị khóa (409), hiệu chỉnh thiếu lý do (400), có lý do thì được (200)", async () => {
+      const locked = await api(`/api/documents/incoming/${s7.id}`, {
+        token: t.vt, method: "PUT", body: { symbol: "1/DOI-SO", reason: "thử" },
+      });
+      assert.equal(locked.status, 409);
+      const noReason = await api(`/api/documents/incoming/${s7.id}`, {
+        token: t.vt, method: "PUT", body: { summary: "Hiệu chỉnh" },
+      });
+      assert.equal(noReason.status, 400);
+      const ok = await api(`/api/documents/incoming/${s7.id}`, {
+        token: t.vt, method: "PUT", body: { summary: "Hiệu chỉnh trích yếu", reason: "Sai chính tả" },
+      });
+      assert.equal(ok.status, 200, JSON.stringify(ok.json));
     });
   });
 });
