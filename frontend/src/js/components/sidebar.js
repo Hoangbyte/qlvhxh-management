@@ -1,5 +1,5 @@
 import emblemUrl from "../../assets/img/emblem-vhxh.svg";
-import { canApproveDocuments, isLeader, store } from "../state/store.js";
+import { canApproveDocuments, hasPermission, store } from "../state/store.js";
 import { esc } from "../utils/dom.js";
 
 function navItem(viewKey, label, badgeHtml = "") {
@@ -9,16 +9,10 @@ function navItem(viewKey, label, badgeHtml = "") {
   </button>`;
 }
 
-function futureSprintItem(label, sprintNumber) {
-  return `<button type="button" class="nv dim" data-action="sprint-info" data-label="${esc(label)}" data-sprint="${sprintNumber}">
-    <span>${esc(label)}</span><span class="tag">S${sprintNumber}</span>
-  </button>`;
-}
-
 export function renderSidebar() {
   const waitingCount = Number(store.waitingTotal || 0);
-  const leader = isLeader();
   const canAppr = canApproveDocuments();
+  const canBriefing = hasPermission("F21_BRIEFING_REPORT", ["X", "S"]);
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
@@ -50,8 +44,8 @@ export function renderSidebar() {
     ${navItem("outgoing", "Văn bản đi và soạn thảo")}
 
     <div class="grp">Điều hành</div>
-    ${futureSprintItem("Theo dõi nhiệm vụ", 3)}
-    ${leader ? futureSprintItem("Tổng hợp giao ban", 3) : ""}
-    ${futureSprintItem("Lịch họp lãnh đạo", 3)}
+    ${navItem("tracking", "Theo dõi nhiệm vụ")}
+    ${canBriefing ? navItem("briefing", "Tổng hợp giao ban") : ""}
+    ${navItem("meetings", "Lịch họp lãnh đạo")}
   </aside>`;
 }

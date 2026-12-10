@@ -30,7 +30,7 @@ export function renderWaitingDocRow(item) {
         : pill(isOverdue ? `Quá hạn ${-left} ngày` : `Hạn ${formatDate(String(item.due_date).slice(0, 10))}`, isOverdue ? "rd" : "")
     }
     <span class="mu">${esc(item.summary)}${reason ? ` · ${esc(reason)}` : ""}${item.from_user_name ? ` · Từ: ${esc(item.from_user_name)}` : ""}</span>
-    <span>${pill(DOC_STATUS_LABELS[item.status] || item.status || "", "")}</span>
+    <span>${item.handling_started_at ? pill("Đang xử lý") : item.handling_id ? pill("Chờ xử lý", "am") : pill(DOC_STATUS_LABELS[item.status] || item.status || "", "")}</span>
   </button>`;
 }
 

@@ -155,4 +155,8 @@ export const VIEW_TITLES = {
   registry: "Sổ và tra cứu văn bản",
   outgoing: "Văn bản đi và soạn thảo",
   extensions: "Đề xuất gia hạn",
+  tracking: "Theo dõi nhiệm vụ",
+  briefing: "Tổng hợp giao ban",
+  meetings: "Lịch họp lãnh đạo",
+  meeting: "Chi tiết cuộc họp",
 };

@@ -40,7 +40,10 @@ function renderHandlings(doc) {
             <td>${esc(h.to_user_name)}</td>
             <td>${esc(h.instruction || "—")}</td>
             <td>${dateOnly(h.due_date)}</td>
-            <td>${pill(h.status === "DONE" ? "Đã xong" : h.status === "RECALLED" ? "Thu hồi" : "Đang chờ", h.status === "DONE" ? "gr" : "am")}</td>
+            <td>${pill(
+              h.status === "DONE" ? "Đã xử lý" : h.status === "RECALLED" ? "Thu hồi" : h.started_at ? "Đang xử lý" : "Chờ xử lý",
+              h.status === "DONE" ? "gr" : h.started_at ? "" : "am",
+            )}${h.result_note ? `<div class="mu">${esc(h.result_note)}</div>` : ""}</td>
           </tr>`,
         )
         .join("")}
@@ -62,6 +65,28 @@ function renderAttachments(doc) {
         <span class="attachment-name">${esc(a.original_name)}</span>
         <span class="mu">${formatSize(a.size_bytes)} · ${esc(a.uploaded_by_name || "")} · ${esc(formatDbDateTime(a.uploaded_at))}${a.version_no ? ` · phiên bản ${a.version_no}` : ""}</span>
       </div>`,
+    )
+    .join("");
+}
+
+// LỖI-01 – Người được giao cập nhật: Chờ xử lý -> Đang xử lý -> Đã xử lý (ghi kết quả)
+function renderMyHandlings(doc) {
+  const mine = (doc.handlings || []).filter(
+    (h) => h.to_user_id === store.user?.id && h.status === "PENDING" && ["MAIN", "COORDINATE"].includes(h.handling_type),
+  );
+  if (!mine.length) return "";
+  return mine
+    .map(
+      (h) => `<form class="fm" data-form="handling-done" data-id="${h.handling_id}" style="border-top:1px solid var(--ln-soft)">
+        <p style="margin:0"><strong>Bạn được giao ${h.handling_type === "MAIN" ? "xử lý chính" : "phối hợp"}</strong>
+          ${h.instruction ? ` – ${esc(h.instruction)}` : ""} · ${h.started_at ? pill("Đang xử lý") : pill("Chờ xử lý", "am")}</p>
+        <label class="fm-col"><span>Kết quả xử lý${h.handling_type === "MAIN" ? " *" : ""}</span>
+          <textarea name="note" rows="2" maxlength="1000" ${h.handling_type === "MAIN" ? "required" : ""}></textarea></label>
+        <div class="btn-row-wrap">
+          ${h.started_at ? "" : `<button type="button" class="btn" data-action="handling-start" data-id="${h.handling_id}" ${store.docBusy ? "disabled" : ""}>Bắt đầu xử lý</button>`}
+          <button type="submit" class="btn p" ${store.docBusy ? "disabled" : ""}>Hoàn thành xử lý</button>
+        </div>
+      </form>`,
     )
     .join("");
 }
@@ -216,6 +241,7 @@ export function renderDocDetailPage() {
       <dd>${renderAttachments(doc)}</dd>
     </dl>
 
+    ${renderMyHandlings(doc)}
     ${renderActions(doc)}
   </section>
 
