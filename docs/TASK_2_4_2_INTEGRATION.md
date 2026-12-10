@@ -56,7 +56,7 @@ Các lỗi 4–9 không lộ ra trong `npm test` vì test đơn vị dùng SQL g
 | `npm run build` frontend | đạt |
 | Mở giao diện bằng trình duyệt, đăng nhập `tp.vhxh`, đi qua các trang | không lỗi JS, không request 4xx/5xx |
 
-## 5. Việc còn lại
+## 5. Việc còn lại (đã xử lý ngày 10/12/2026, xem `docs/SPRINT2_HOAN_THIEN.md`)
 
 - **Hưng, Lâm (2.1.4, 2.2.3):** trang Văn bản đến, Sổ và tra cứu, Văn bản đi, chi tiết văn bản vẫn dùng dữ liệu cục bộ (`DOCUMENTS_STORE`, `docMockService.js`). Ví dụ Trưởng phòng vẫn thấy nút "Cấp số & Phát hành", trong khi API thật chỉ cho Văn thư. Cần nối các hàm trong `frontend/src/js/services/documentService.js` sang API ở mục 3 và: `GET /api/documents`, `GET /api/documents/books`, `GET /api/documents/registers/incoming|outgoing`, `POST /api/documents/incoming`, `PUT /api/documents/incoming/:id`, `POST /api/documents/incoming/:id/register`, `GET|POST /api/documents/:id/attachments`. Thông báo ở topbar nên dùng `GET /api/notifications`.
 - **Minh (2.1.3):** tạo/sửa văn bản đến đang ghi thẳng bảng `documents`. Nên chuyển sang `sp_receive_incoming` / `sp_update_incoming` của 2.1.2 để có xác minh, chống gửi trùng (`request_key`) và khóa trường định danh sau khi vào sổ.
