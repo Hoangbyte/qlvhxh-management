@@ -1,5 +1,6 @@
 const express = require("express");
 const deadlineService = require("../services/deadlineService");
+const taskAssignService = require("../services/taskAssignService");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { sendSuccess } = require("../utils/apiResponse");
 
@@ -79,6 +80,8 @@ async function handleGetAlerts(req, res, next) {
       deadlineState: "ALERT",
       status: req.query.status,
       fieldId: req.query.field_id,
+      assigneeId: req.query.assignee_id,
+      priority: req.query.priority,
       keyword: req.query.keyword,
       today: req.query.today,
       page: req.query.page,
@@ -114,6 +117,94 @@ async function handleGenerateDeadlineNotifications(req, res, next) {
 router.post("/deadline-notifications", handleGenerateDeadlineNotifications);
 router.post("/notify", handleGenerateDeadlineNotifications);
 
+// 3.1 – Theo dõi nhiệm vụ: danh sách người được giao, số liệu theo lĩnh vực / người xử lý
+router.get("/assignees", async (req, res, next) => {
+  try {
+    const data = await taskAssignService.listAssignees({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/tracking", async (req, res, next) => {
+  try {
+    const data = await taskAssignService.getTrackingSummary({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      fieldId: req.query.field_id,
+      today: req.query.today,
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// 3.1 – Giao việc (sp_assign_task). Body: title, field_id, assignee_id, due_date, priority?, description?,
+// document_id?, meeting_id?
+router.post("/", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await taskAssignService.assignTask({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      title: body.title,
+      description: body.description,
+      fieldId: body.field_id,
+      assigneeId: body.assignee_id,
+      dueDate: body.due_date,
+      priority: body.priority,
+      documentId: body.document_id,
+      meetingId: body.meeting_id,
+    });
+    return sendSuccess(res, data, 201);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// 3.1 – Chuyển việc (sp_reassign_task). Body: new_assignee_id, reason, new_due_date?, row_ver?
+router.post("/:id/reassign", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await taskAssignService.reassignTask({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      taskId: req.params.id,
+      newAssigneeId: body.new_assignee_id,
+      reason: body.reason,
+      newDueDate: body.new_due_date,
+      rowVer: body.row_ver,
+      ipAddress: getClientIp(req),
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// 3.1 – Hủy việc (sp_cancel_task). Body: reason, row_ver?
+router.post("/:id/cancel", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await taskAssignService.cancelTask({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      taskId: req.params.id,
+      reason: body.reason,
+      rowVer: body.row_ver,
+      ipAddress: getClientIp(req),
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get("/", async (req, res, next) => {
   try {
     const result = await deadlineService.listTasksWithDeadline({
@@ -123,6 +214,8 @@ router.get("/", async (req, res, next) => {
       deadlineState: req.query.deadline_state,
       status: req.query.status,
       fieldId: req.query.field_id,
+      assigneeId: req.query.assignee_id,
+      priority: req.query.priority,
       keyword: req.query.keyword,
       today: req.query.today,
       page: req.query.page,
