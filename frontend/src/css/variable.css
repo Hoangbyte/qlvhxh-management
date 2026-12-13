@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Design Tokens — Hệ thống Quản lý Phòng quản lý hành chính Xã (QLVHXH)
+   Bảng màu sáng dịu, tương phản cao chuẩn hành chính công.
+   ========================================================================== */
+:root {
+  /* Bề mặt & nền */
+  --bg: #eef1f5;
+  --sf: #fafbfd;
+  --sf-pure: #ffffff;
+  --sb: #e7edf5;
+
+  /* Chữ & độ tương phản */
+  --tx: #111827;
+  --mu: #364152;
+  --sbt: #26364d;
+  --grp: #4b586b;
+  --brand: #1b2a40;
+
+  /* Đường viền */
+  --ln: #d7dee9;
+  --ln-soft: #e3e7ee;
+  --ln-input: #cbd5e2;
+
+  /* Màu chủ đạo (Xanh hành chính) */
+  --pr: #23477e;
+  --pr-hover: #1c3a68;
+  --onpr: #ffffff;
+  --prt: #e8eef6;
+  --focus-ring: #5779ae;
+
+  /* Trạng thái cảnh báo / hạn xử lý */
+  --rd: #922b36;
+  --rdt: #f8e9eb;
+  --am: #684500;
+  --amt: #f6eedf;
+  --gr: #15583a;
+  --grt: #e6f0eb;
+
+  /* Kiểu chữ & kích thước */
+  --font-sans: 'Be Vietnam Pro', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* Đổ bóng */
+  --shadow-xs: 0 1px 2px rgba(38, 54, 77, 0.05);
+  --shadow-sm: 0 2px 8px rgba(38, 54, 77, 0.06);
+  --shadow-md: 0 6px 18px rgba(38, 54, 77, 0.1);
+  --shadow-lg: 0 18px 48px rgba(38, 54, 77, 0.12);
+
+  /* Layout */
+  --sidebar-width: 256px;
+  --content-max: 1560px;
+
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
