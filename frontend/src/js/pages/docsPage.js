@@ -68,32 +68,60 @@ export function renderDocsPage() {
 }
 
 export function renderApprovalsPage() {
-  const canAppr = canApproveDocuments();
-  const list = getPendingApprovals(store.user.id, store.roleCode, canAppr);
+  const items = store.approvalItems || [];
+  if (store.approvalLoading) {
+    return '<section class="pn"><div class="empty">Đang tải hồ sơ trình ký từ SQL Server...</div></section>';
+  }
+  if (store.approvalError) {
+    return `<div class="err" role="alert">
+      <span>${esc(store.approvalError)}</span>
+      <button type="button" class="btn sm" data-action="reload-approvals">Thử lại</button>
+    </div>`;
+  }
 
-  return `<div class="pn">
+  return `<section class="pn" aria-label="Danh sách hồ sơ chờ ký">
+    <h2>
+      <span>Hồ sơ chờ ký (${items.length})</span>
+      <button type="button" class="btn sm" data-action="reload-approvals">Làm mới</button>
+    </h2>
     ${
-      list.length
-        ? list
-            .map(
-              (item) => `<button
-                type="button"
-                class="row"
-                data-action="sprint-info"
-                data-label="Duyệt hoặc trả lại dự thảo (bắt buộc nhập lý do)"
-                data-sprint="2"
-              >
-                <b>${esc(item.title)}</b>
-                ${pill("Chờ duyệt", "am")}
-                <span class="mu">
-                  Trình bởi ${esc(item.submittedBy)}${
-                    store.roleCode === "PTP" ? " · Duyệt thay theo ủy quyền của Trưởng phòng" : ""
-                  }
-                </span>
-              </button>`,
-            )
-            .join("")
-        : '<div class="empty">Hiện không có hồ sơ dự thảo nào chờ bạn ký duyệt.</div>'
+      items.length
+        ? items.map((item) => {
+            const doc = item.document || {};
+            const submitter = item.submitter || {};
+            const approver = item.approver || {};
+            return `<article class="approval-item">
+              <div class="approval-item-head">
+                <div>
+                  <strong>${esc(doc.summary || `Văn bản #${item.document_id}`)}</strong>
+                  <div class="mu">Trình bởi ${esc(submitter.full_name || "—")} · Người duyệt: ${esc(approver.full_name || "—")}</div>
+                </div>
+                ${pill(item.status === "PENDING" ? "Chờ duyệt" : item.status, "am")}
+              </div>
+              <div class="mu approval-meta">
+                Phiên bản ${esc(item.version_no ?? "—")} · Bước ${esc(item.step_no ?? "—")}
+                ${doc.doc_type_name ? ` · ${esc(doc.doc_type_name)}` : ""}
+                ${doc.field_name ? ` · ${esc(doc.field_name)}` : ""}
+              </div>
+              ${
+                item.status === "PENDING"
+                  ? `<form class="approval-actions" data-form="decide-approval"
+                      data-approval-id="${Number(item.approval_id)}"
+                      data-row-ver="${esc(item.row_ver || "")}">
+                      <label class="fm-col">
+                        <span>Ý kiến (bắt buộc khi trả lại)</span>
+                        <textarea name="note" rows="2" placeholder="Nhập ý kiến phê duyệt hoặc lý do trả lại..."></textarea>
+                      </label>
+                      <div class="btn-row-wrap">
+                        <button type="submit" class="btn p" value="APPROVE">Phê duyệt</button>
+                        <button type="submit" class="btn btn-danger" value="RETURN">Trả lại sửa</button>
+                      </div>
+                    </form>`
+                  : `<div class="doc-footer-note">${esc(item.decision?.decision_note || "")}</div>`
+              }
+            </article>`;
+          }).join("")
+        : '<div class="empty">Không có hồ sơ nào đang chờ bạn ký duyệt.</div>'
     }
-  </div>`;
+  </section>`;
 }

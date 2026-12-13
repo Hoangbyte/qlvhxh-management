@@ -1,0 +1,53 @@
+
+/* Lịch họp lãnh đạo */
+.meetings-page { display:grid; gap:18px; }
+.meeting-toolbar { display:flex; justify-content:flex-end; align-items:center; gap:12px; }
+.meeting-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.meeting-stats .pn { padding:15px 18px; display:grid; gap:4px; }
+.meeting-stats span { color:var(--mu); font-size:13px; }
+.meeting-stats strong { font-size:25px; color:var(--pr); }
+.meeting-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:16px; align-items:start; }
+.meeting-panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 18px; border-bottom:1px solid var(--ln-soft); flex-wrap:wrap; }
+.meeting-panel-head h3 { margin:0; font-size:15px; }
+.meeting-panel-head p { margin:2px 0 0; }
+.meeting-calendar { padding:12px; }
+.calendar-week,.calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.calendar-week span { text-align:center; color:var(--mu); font-size:11px; font-weight:700; padding:5px 0; }
+.calendar-day { min-height:62px; border:1px solid transparent; background:transparent; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:5px; padding:8px 2px; font-size:13px; }
+.calendar-day:hover { background:var(--prt); }
+.calendar-day.muted { color:#a0a8b5; }
+.calendar-day.is-today { border-color:var(--pr); font-weight:700; }
+.calendar-day.selected { background:var(--prt); color:var(--pr); border-color:var(--pr); }
+.calendar-day i { font-size:9px; font-style:normal; color:var(--pr); white-space:nowrap; }
+.meeting-row { display:grid; grid-template-columns:65px minmax(0,1fr) auto; gap:12px; align-items:start; padding:13px 16px; border-top:1px solid var(--ln-soft); }
+.meeting-date { display:grid; gap:3px; color:var(--pr); }
+.meeting-date strong { font-size:15px; }
+.meeting-date span,.meeting-info small { color:var(--mu); font-size:11px; }
+.meeting-info { min-width:0; }
+.meeting-title-line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.meeting-info p { margin:4px 0; color:var(--mu); font-size:12px; overflow-wrap:anywhere; }
+.meeting-info .meeting-notes { color:var(--tx); }
+.meeting-status { border-radius:20px; padding:2px 8px; font-size:10px; background:var(--prt); color:var(--pr); white-space:nowrap; }
+.meeting-status.done { background:var(--grt); color:var(--gr); }
+.meeting-status.cancelled { background:var(--rdt); color:var(--rd); }
+.meeting-actions { display:flex; gap:5px; }
+.meeting-form-panel h2 { margin:0; padding:14px 18px; font-size:15px; border-bottom:1px solid var(--ln-soft); }
+.meeting-form-panel .fm { gap:14px; }
+.meeting-form-panel textarea { width:100%; resize:vertical; }
+.meeting-upcoming { overflow:hidden; }
+.meeting-disclaimer { margin:0; padding:12px 16px; color:var(--mu); font-size:11px; border-top:1px solid var(--ln-soft); }
+@media(max-width:900px) { .meeting-layout { grid-template-columns:1fr; } }
+@media(max-width:600px) {
+ .meeting-stats { grid-template-columns:1fr; }
+ .meeting-row { grid-template-columns:54px minmax(0,1fr); }
+ .meeting-actions { grid-column:2; }
+ .calendar-day { min-height:48px; font-size:12px; }
+ .calendar-day i { font-size:8px; }
+}
+
+.meeting-form-panel input[type="date"],
+.meeting-form-panel input[type="time"] { width:100%; min-width:0; }
+.meeting-form-panel input,
+.meeting-form-panel select { min-height:40px; }
+.meeting-form-panel input[type="date"],
+.meeting-form-panel input[type="time"] { border:1px solid var(--ln-input); background:var(--sf-pure); color:var(--tx); border-radius:var(--radius-md); padding:8px 10px; }

@@ -159,3 +159,98 @@ body.login-view #app {
 .health-badge.err-state .health-dot {
   background: var(--rd);
 }
+
+.lg-quick-login {
+  margin-top: 20px;
+  padding: 14px;
+  border: 1px solid var(--ln);
+  border-radius: var(--radius-lg);
+  background: #f8fafc;
+}
+
+.lg-quick-login summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--tx);
+  font-size: 13px;
+  font-weight: 700;
+  list-style-position: inside;
+}
+
+.lg-demo-tag {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #e8eefb;
+  color: var(--pr);
+  font-size: 9px;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.lg-quick-note,
+.lg-quick-password {
+  margin: 10px 0;
+  color: var(--mu);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.lg-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lg-role-option {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--ln);
+  border-radius: var(--radius-md);
+  background: var(--sf);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+
+.lg-role-option:hover:not(:disabled) {
+  border-color: var(--pr);
+  background: var(--prt);
+}
+
+.lg-role-option:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.lg-role-option strong {
+  color: var(--tx);
+  font-size: 12px;
+}
+
+.lg-role-option span {
+  color: var(--mu);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.lg-role-option small {
+  color: var(--pr);
+  font-size: 10px;
+}
+
+.lg-quick-password code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #e9edf3;
+  color: var(--tx);
+}
+
+@media (max-width: 520px) {
+  .lg-card { width: min(100%, 450px); }
+  .lg-role-grid { grid-template-columns: 1fr; }
+}

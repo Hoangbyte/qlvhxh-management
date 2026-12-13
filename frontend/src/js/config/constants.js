@@ -68,7 +68,7 @@ export const DEADLINE_BADGE_CLASS = {
   CANCELLED: "",
 };
 
-/** Trạng thái xử lý hồ sơ (Sprint 1 local workflow trước khi nối API văn bản Sprint 2) */
+/** Trạng thái xử lý hồ sơ ( local workflow trước khi nối API văn bản) */
 export const DOC_HANDLING_STATUS = {
   PENDING: "Chờ xử lý",
   DOING: "Đang xử lý",
@@ -91,6 +91,30 @@ export const EXTENSION_STATUS = {
   REJECTED: "Từ chối",
 };
 
+/** Nhãn hiển thị cho mức độ khẩn và trạng thái văn bản */
+export const URGENCY_LABELS = {
+  NORMAL: "Thường",
+  URGENT: "Khẩn",
+  EXPRESS: "Hỏa tốc",
+};
+
+export const DOC_STATUS_LABELS = {
+  RECEIVED: "Chưa vào sổ",
+  REGISTERED: "Đã vào sổ",
+  WAIT_DIRECTION: "Chờ chỉ đạo",
+  PROCESSING: "Đang xử lý",
+  COMPLETED: "Hoàn thành",
+  DRAFT: "Bản nháp",
+  PENDING_APPROVAL: "Chờ duyệt",
+  RETURNED: "Trả lại sửa",
+  APPROVED: "Đã duyệt",
+  SIGNED: "Đã ký",
+  NUMBERED: "Đã cấp số",
+  READY_TO_SEND: "Chờ phát hành",
+  ISSUED: "Đã phát hành",
+  CANCELLED: "Đã hủy",
+};
+
 /** Tiêu đề trang */
 export const VIEW_TITLES = {
   today: "Hôm nay",
@@ -100,4 +124,11 @@ export const VIEW_TITLES = {
   appr: "Hồ sơ chờ ký",
   task: "Chi tiết nhiệm vụ",
   doc: "Chi tiết hồ sơ",
+  incoming: "Văn bản đến",
+  registry: "Sổ và tra cứu văn bản",
+  outgoing: "Văn bản đi và soạn thảo",
+  extensions: "Đề xuất gia hạn",
+  meetings: "Lịch họp lãnh đạo và nhắc lịch",
+  tracking: "Theo dõi nhiệm vụ",
+  report: "Tổng hợp giao ban",
 };

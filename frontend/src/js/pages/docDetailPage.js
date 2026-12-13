@@ -43,14 +43,7 @@ export function renderDocDetailPage() {
         ${
           canAccessFiles
             ? doc.files.length
-              ? doc.files
-                  .map(
-                    (f) =>
-                      `<a href="#" data-action="sprint-info" data-label="Tải tệp đính kèm có kiểm soát quyền" data-sprint="2">${esc(
-                        f,
-                      )}</a>`,
-                  )
-                  .join(", ")
+              ? doc.files.map((f) => `<span class="attachment-name">${esc(f)}</span>`).join(", ")
               : "Không có tệp đính kèm"
             : '<span class="secret-notice">Văn bản mật: Chỉ Lãnh đạo có thẩm quyền hoặc cán bộ được giao trực tiếp mới được xem/tải tệp.</span>'
         }
@@ -77,7 +70,7 @@ export function renderDocDetailPage() {
               <button type="submit" class="btn p">Lưu trạng thái</button>
             </div>
           </form>`
-        : '<div class="doc-footer-note">Nghiệp vụ luân chuyển tiếp theo (chỉ đạo, vào sổ văn bản đến, chỉnh sửa & trình lại dự thảo) được triển khai ở Sprint 2.</div>'
+        : '<div class="doc-footer-note">Thông tin văn bản và lịch sử xử lý được hiển thị tại đây.</div>'
     }
   </section>`;
 }

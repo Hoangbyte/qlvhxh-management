@@ -14,7 +14,7 @@ export const store = {
   permissions: [],
 
   // Trạng thái điều hướng
-  view: "login", // login | today | mine | tasks | docs | appr | task | doc
+  view: "login", // login | today | mine | tasks | tracking | report | docs | appr | task | doc
   params: {},
   backStack: null,
   rolePopoverOpen: false,
@@ -26,7 +26,13 @@ export const store = {
     deadline: "",
     fieldId: "",
     keyword: "",
+    assignee: "",
   },
+
+  reportTasks: [],
+  reportApprovals: [],
+  reportLoading: false,
+  reportError: "",
 
   // Dữ liệu nhiệm vụ từ API /api/tasks
   taskItems: [],
@@ -40,6 +46,35 @@ export const store = {
   detailRequestId: 0,
   conflictReload: false,
   savingTask: false,
+
+  // Dữ liệu văn bản dùng bộ dữ liệu demo phía frontend.
+  documentItems: [],
+  documentsLoading: false,
+  docFilters: {
+    direction: "",
+    bookId: "",
+    year: "",
+    docTypeId: "",
+    fieldId: "",
+    urgency: "",
+    status: "",
+    fromDate: "",
+    toDate: "",
+    keyword: "",
+  },
+  activeBookTab: "",
+  incomingFormOpen: false,
+  outgoingFormOpen: false,
+
+  // Dữ liệu nghiệp vụ lấy trực tiếp từ API backend.
+  approvalItems: [],
+  approvalSummary: null,
+  approvalLoading: false,
+  approvalError: "",
+  extensionItems: [],
+  extensionSummary: null,
+  extensionLoading: false,
+  extensionError: "",
 
   // Trạng thái xác thực & kiểm tra kết nối
   authBusy: false,

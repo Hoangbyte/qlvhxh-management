@@ -178,32 +178,30 @@ export function renderIncomingDocsPage() {
           ? docs
               .map(
                 (doc) => `<div class="doc-list-item">
-                  <button type="button" class="doc-list-main" data-action="open-doc" data-id="${doc.document_id}">
-                    <div class="doc-list-top">
-                      <span>
-                        <strong>${esc(doc.symbol || doc.sym)}</strong>
-                        ${doc.formatted_book_number ? pill(`Số đến: ${doc.formatted_book_number}/${doc.book_code}`) : pill("Chưa vào sổ", "am")}
-                        ${doc.sec ? pill("Mật", "rd") : ""}
-                        ${doc.urgency !== "NORMAL" ? pill(URGENCY_LABELS[doc.urgency] || doc.urgency, "rd") : ""}
-                      </span>
+                  <div class="doc-list-head">
+                    <div class="doc-list-ident">
+                      <strong>${esc(doc.symbol || doc.sym)}</strong>
+                      ${doc.formatted_book_number ? pill(`Số đến: ${doc.formatted_book_number}/${doc.book_code}`) : pill("Chưa vào sổ", "am")}
+                      ${doc.sec ? pill("Mật", "rd") : ""}
+                      ${doc.urgency !== "NORMAL" ? pill(URGENCY_LABELS[doc.urgency] || doc.urgency, "rd") : ""}
                       ${pill(DOC_STATUS_LABELS[doc.status] || doc.status, doc.status === "COMPLETED" ? "gr" : "")}
                     </div>
+                    <div class="doc-list-actions">
+                      ${
+                        canReceive && !doc.book_number
+                          ? `<button type="button" class="btn p sm" data-action="register-incoming" data-id="${doc.document_id}">Vào sổ đến</button>`
+                          : ""
+                      }
+                      <button type="button" class="btn sm" data-action="open-doc" data-id="${doc.document_id}">Chi tiết</button>
+                    </div>
+                  </div>
+                  <button type="button" class="doc-list-main" data-action="open-doc" data-id="${doc.document_id}">
                     <div class="doc-list-summary">${esc(doc.summary)}</div>
                     <div class="mu">
                       ${esc(doc.org)} · Lĩnh vực: ${esc(FIELDS[doc.field_id] || "—")} · Nhận lúc: ${esc(doc.received_at || "—")}
                       ${doc.due_date ? ` · Hạn: ${formatDate(doc.due_date)}` : ""}
                     </div>
                   </button>
-                  <div class="doc-list-actions btn-row-wrap">
-                    ${
-                      canReceive && !doc.book_number
-                        ? `<button type="button" class="btn p sm" data-action="register-incoming" data-id="${doc.document_id}">
-                            Vào sổ đến
-                          </button>`
-                        : ""
-                    }
-                    <button type="button" class="btn sm" data-action="open-doc" data-id="${doc.document_id}">Chi tiết</button>
-                  </div>
                 </div>`,
               )
               .join("")

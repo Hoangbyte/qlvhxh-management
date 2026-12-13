@@ -111,9 +111,8 @@ function buildSummaryCards() {
       label: "Đề xuất gia hạn chờ duyệt",
       value: pendingExtCount,
       variant: "",
-      action: "sprint-info",
-      sprintLabel: "Duyệt đề xuất gia hạn",
-      sprintNum: "2",
+      action: "nav",
+      view: "extensions",
     });
   }
 
@@ -177,7 +176,6 @@ export function renderTodayPage() {
           ${c.dl ? `data-dl="${c.dl}"` : ""}
           ${c.all ? `data-all="${c.all}"` : ""}
           ${c.title ? `data-title="${esc(c.title)}"` : ""}
-          ${c.sprintLabel ? `data-label="${esc(c.sprintLabel)}" data-sprint="${c.sprintNum}"` : ""}
         >
           <strong>${c.value}</strong>
           <span>${esc(c.label)}</span>

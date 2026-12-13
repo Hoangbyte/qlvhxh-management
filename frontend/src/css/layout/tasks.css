@@ -59,3 +59,45 @@
 .ext-item:first-of-type {
   border-top: 0;
 }
+
+/* Theo dõi nhiệm vụ và tổng hợp giao ban */
+.feature-page { display:grid; gap:16px; }
+.feature-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; }
+.feature-heading h2 { margin:0 0 4px; font-size:22px; }
+.feature-heading p { margin:0; }
+.feature-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.feature-stats .pn { display:grid; gap:5px; padding:15px 18px; }
+.feature-stats span { color:var(--mu); font-size:12px; }
+.feature-stats strong { font-size:25px; color:var(--pr); }
+.stat-red { color:var(--rd)!important; }
+.stat-amber { color:#b7791f!important; }
+.stat-green { color:var(--gr)!important; }
+.feature-filter { padding:14px; }
+.feature-filter .flt { margin:0; }
+.feature-panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 18px; border-bottom:1px solid var(--ln-soft); flex-wrap:wrap; }
+.feature-panel-head h3 { margin:0; font-size:15px; }
+.feature-panel-head p { margin:3px 0 0; }
+.feature-table { overflow:hidden; }
+.table-scroll { overflow-x:auto; }
+.data-table { width:100%; border-collapse:collapse; min-width:760px; }
+.data-table th,.data-table td { padding:11px 13px; text-align:left; border-bottom:1px solid var(--ln-soft); vertical-align:middle; font-size:12px; }
+.data-table th { color:var(--mu); font-weight:700; background:var(--sf); white-space:nowrap; }
+.data-table td strong { display:block; color:var(--tx); font-size:12px; }
+.data-table td small { display:block; margin-top:4px; color:var(--mu); font-size:10px; }
+.data-table tbody tr:last-child td { border-bottom:0; }
+.table-progress { display:flex; align-items:center; gap:7px; min-width:110px; }
+.table-progress .bar { min-width:65px; flex:1; }
+.table-progress b { font-size:11px; }
+.feature-note { margin:0; padding:11px 14px; border:1px solid var(--ln-soft); border-radius:var(--radius-md); color:var(--mu); background:var(--sf); font-size:11px; line-height:1.6; }
+.report-period { padding:14px 18px; display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+.report-period p { margin:4px 0 0; }
+.report-progress { padding:0 0 16px; }
+.report-progress .report-track { height:9px; background:var(--ln-soft); border-radius:20px; margin:0 18px; overflow:hidden; }
+.report-track span { display:block; height:100%; background:var(--gr); border-radius:20px; }
+.report-percent { font-size:24px; color:var(--gr); }
+@media(max-width:800px) { .feature-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:520px) { .feature-stats { grid-template-columns:1fr 1fr; gap:8px; } .feature-stats .pn { padding:12px; } .feature-heading h2 { font-size:19px; } }
+
+.feature-toolbar { display:flex; justify-content:flex-end; align-items:center; margin-bottom:2px; }
+.feature-toolbar .btn-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+@media(max-width:520px) { .feature-toolbar { justify-content:stretch; } .feature-toolbar .btn-row { width:100%; } .feature-toolbar .btn-row .btn { flex:1; } }

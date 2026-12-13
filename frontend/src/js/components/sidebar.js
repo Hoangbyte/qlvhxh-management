@@ -10,12 +10,6 @@ function navItem(viewKey, label, badgeHtml = "") {
   </button>`;
 }
 
-function futureSprintItem(label, sprintNumber) {
-  return `<button type="button" class="nv dim" data-action="sprint-info" data-label="${esc(label)}" data-sprint="${sprintNumber}">
-    <span>${esc(label)}</span><span class="tag">S${sprintNumber}</span>
-  </button>`;
-}
-
 export function renderSidebar() {
   const waitingCount = getWaitingDocuments(store.user.id).length;
   const leader = isLeader();
@@ -23,9 +17,9 @@ export function renderSidebar() {
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
-      <img src="${emblemUrl}" alt="Biểu trưng Phòng Văn hóa – Xã hội" />
+      <img src="${emblemUrl}" alt="Biểu trưng Phòng quản lý hành chính Xã" />
       <div class="brand-text">
-        <strong>Phòng Văn hóa – Xã hội</strong>
+        <strong>Phòng Hành chính Xã</strong>
         <span>Hệ thống điều hành nội bộ</span>
       </div>
     </div>
@@ -43,15 +37,16 @@ export function renderSidebar() {
           )
         : ""
     }
+    ${navItem("extensions", "Đề xuất gia hạn")}
 
     <div class="grp">Văn bản</div>
-    ${futureSprintItem("Văn bản đến", 2)}
-    ${futureSprintItem("Sổ và tra cứu văn bản", 2)}
-    ${futureSprintItem("Văn bản đi và soạn thảo", 2)}
+    ${navItem("incoming", "Văn bản đến")}
+    ${navItem("registry", "Sổ và tra cứu văn bản")}
+    ${navItem("outgoing", "Văn bản đi và soạn thảo")}
 
     <div class="grp">Điều hành</div>
-    ${futureSprintItem("Theo dõi nhiệm vụ", 3)}
-    ${leader ? futureSprintItem("Tổng hợp giao ban", 3) : ""}
-    ${futureSprintItem("Lịch họp lãnh đạo", 3)}
+    ${leader ? navItem("tracking", "Theo dõi nhiệm vụ") : ""}
+    ${leader ? navItem("report", "Tổng hợp giao ban") : ""}
+    ${navItem("meetings", "Lịch họp lãnh đạo")}
   </aside>`;
 }

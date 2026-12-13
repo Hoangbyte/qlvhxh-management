@@ -142,31 +142,29 @@ export function renderOutgoingDocsPage() {
                       ? "rd"
                       : "am";
                 return `<div class="doc-list-item">
-                  <button type="button" class="doc-list-main" data-action="open-doc" data-id="${doc.document_id}">
-                    <div class="doc-list-top">
-                      <span>
-                        <strong>${esc(doc.symbol || doc.sym)}</strong>
-                        ${doc.sec ? pill("Mật", "rd") : ""}
-                        ${doc.urgency !== "NORMAL" ? pill(URGENCY_LABELS[doc.urgency] || doc.urgency, "rd") : ""}
-                      </span>
+                  <div class="doc-list-head">
+                    <div class="doc-list-ident">
+                      <strong>${esc(doc.symbol || doc.sym)}</strong>
+                      ${doc.sec ? pill("Mật", "rd") : ""}
+                      ${doc.urgency !== "NORMAL" ? pill(URGENCY_LABELS[doc.urgency] || doc.urgency, "rd") : ""}
                       ${pill(DOC_STATUS_LABELS[doc.status] || doc.status, statusVariant)}
                     </div>
+                    <div class="doc-list-actions">
+                      ${
+                        readyToIssue
+                          ? `<button type="button" class="btn p sm" data-action="issue-outgoing" data-id="${doc.document_id}">Cấp số & Phát hành</button>`
+                          : ""
+                      }
+                      <button type="button" class="btn sm" data-action="open-doc" data-id="${doc.document_id}">Chi tiết</button>
+                    </div>
+                  </div>
+                  <button type="button" class="doc-list-main" data-action="open-doc" data-id="${doc.document_id}">
                     <div class="doc-list-summary">${esc(doc.summary)}</div>
                     <div class="mu">
                       Loại: ${esc(doc.doc_type_name)} · Lĩnh vực: ${esc(FIELDS[doc.field_id] || "—")}
                       ${doc.issued_date ? ` · Ngày ban hành: ${formatDate(doc.issued_date)}` : ""}
                     </div>
                   </button>
-                  <div class="doc-list-actions btn-row-wrap">
-                    ${
-                      readyToIssue
-                        ? `<button type="button" class="btn p sm" data-action="issue-outgoing" data-id="${doc.document_id}">
-                            Cấp số & Phát hành
-                          </button>`
-                        : ""
-                    }
-                    <button type="button" class="btn sm" data-action="open-doc" data-id="${doc.document_id}">Chi tiết</button>
-                  </div>
                 </div>`;
               })
               .join("")

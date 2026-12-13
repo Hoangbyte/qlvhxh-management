@@ -1,6 +1,6 @@
 /**
  * Dữ liệu nghiệp vụ Hồ sơ văn bản, Trình ký và Thông báo đồng bộ với 03_seed_data.sql.
- * Ghi chú: Các endpoint /api/documents và /api/notifications sẽ được nối trực tiếp ở Sprint 2.
+ * Ghi chú: Các endpoint /api/documents và /api/notifications sẽ được nối trực tiếp ở.
  */
 
 const DOCUMENTS_DATA = [
@@ -59,7 +59,7 @@ const DOCUMENTS_DATA = [
   {
     id: 11,
     sym: "Dự thảo KH Ngày hội Đại đoàn kết",
-    org: "Phòng Văn hóa – Xã hội",
+    org: "Phòng quản lý hành chính Xã",
     sum: "Kế hoạch tổ chức Ngày hội Đại đoàn kết toàn dân tộc tại các thôn",
     to: 7,
     r: "DRAFT_RETURNED",

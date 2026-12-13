@@ -5,16 +5,25 @@ import "../css/layout/login.css";
 import "../css/layout/today.css";
 import "../css/layout/tasks.css";
 import "../css/layout/documents.css";
+import "../css/layout/meetings.css";
 
 import { renderSidebar } from "./components/sidebar.js";
 import { renderTopbar } from "./components/topbar.js";
 import { SESSION_STORAGE_KEY } from "./config/constants.js";
 import { renderDocDetailPage } from "./pages/docDetailPage.js";
 import { renderApprovalsPage, renderDocsPage } from "./pages/docsPage.js";
+import { renderIncomingDocsPage } from "./pages/incomingDocsPage.js";
 import { renderLoginPage } from "./pages/loginPage.js";
+import { renderOutgoingDocsPage } from "./pages/outgoingDocsPage.js";
+import { renderRegistryPage } from "./pages/registryPage.js";
 import { renderTaskDetailPage } from "./pages/taskDetailPage.js";
 import { renderTasksPage } from "./pages/tasksPage.js";
 import { renderTodayPage } from "./pages/todayPage.js";
+import { renderExtensionsPage } from "./pages/extensionsPage.js";
+import { renderMeetingsPage, saveMeetingFromForm, editMeeting, deleteMeeting, selectMeetingDate, changeMeetingMonth, goToMeetingToday, checkMeetingReminders, toggleMeetingForm, resetMeetingEditor } from "./pages/meetingsPage.js";
+import { renderTaskTrackingPage } from "./pages/taskTrackingPage.js";
+import { renderMeetingReportPage, exportMeetingReport } from "./pages/meetingReportPage.js";
+import { fetchApprovals, decideApproval, fetchExtensions, decideExtension } from "./services/workflowService.js";
 import { setUnauthorizedHandler } from "./services/api.js";
 import {
   fetchCurrentSession,
@@ -33,7 +42,16 @@ import {
   fetchTasks,
   patchTaskProgress,
 } from "./services/taskService.js";
-import { applySession, clearSession, isLeader, store } from "./state/store.js";
+import {
+  createOutgoingDraft,
+  getDocumentBooks,
+  issueOutgoingDocument,
+  receiveIncomingDocument,
+  registerIncomingDocument,
+  searchDocuments,
+  toggleBookStatus,
+} from "./services/documentService.js";
+import { applySession, canApproveExtensions, clearSession, isLeader, store } from "./state/store.js";
 import { $, toast } from "./utils/dom.js";
 
 function renderApp() {
@@ -68,6 +86,27 @@ function renderApp() {
       break;
     case "doc":
       viewHtml = renderDocDetailPage();
+      break;
+    case "incoming":
+      viewHtml = renderIncomingDocsPage();
+      break;
+    case "registry":
+      viewHtml = renderRegistryPage();
+      break;
+    case "outgoing":
+      viewHtml = renderOutgoingDocsPage();
+      break;
+    case "extensions":
+      viewHtml = renderExtensionsPage();
+      break;
+    case "meetings":
+      viewHtml = renderMeetingsPage();
+      break;
+    case "tracking":
+      viewHtml = renderTaskTrackingPage();
+      break;
+    case "report":
+      viewHtml = renderMeetingReportPage();
       break;
     default:
       viewHtml = renderTodayPage();
@@ -184,6 +223,151 @@ async function loadTaskDetail(taskId) {
   }
 }
 
+async function loadDocumentItems() {
+  store.documentsLoading = true;
+  renderApp();
+
+  const query = { ...store.docFilters };
+  if (store.view === "incoming") query.direction = "IN";
+  if (store.view === "outgoing") query.direction = "OUT";
+  if (store.view === "registry" && store.activeBookTab) {
+    query.bookId = store.docFilters.bookId;
+  }
+
+  try {
+    const result = await searchDocuments(query, {
+      roleCode: store.roleCode,
+      user: store.user,
+      activeDelegations: store.activeDelegations,
+    });
+    store.documentItems = result.items;
+  } finally {
+    store.documentsLoading = false;
+    renderApp();
+  }
+}
+
+function getDocumentActor() {
+  return { ...store.user, roleName: store.activeRole?.name || "" };
+}
+
+function resetDocumentFilters() {
+  store.docFilters = {
+    direction: "",
+    bookId: "",
+    year: "",
+    docTypeId: "",
+    fieldId: "",
+    urgency: "",
+    status: "",
+    fromDate: "",
+    toDate: "",
+    keyword: "",
+  };
+  store.activeBookTab = "";
+  void loadDocumentItems();
+}
+
+async function loadMeetingReport() {
+  if (!isLeader()) { store.reportError = "Bạn không có quyền xem báo cáo giao ban toàn phòng."; store.reportLoading = false; renderApp(); return; }
+  store.reportLoading = true; store.reportError = ""; renderApp();
+  try {
+    const [taskResult, approvalResult] = await Promise.all([
+      fetchTasks({ scope: "all", page: 1, pageSize: 100 }),
+      fetchApprovals({ status: "PENDING", page: 1, pageSize: 100 }),
+    ]);
+    store.reportTasks = taskResult.items || [];
+    store.reportApprovals = approvalResult.items || [];
+  } catch (error) {
+    store.reportError = error.message || "Không thể tổng hợp dữ liệu giao ban.";
+  } finally {
+    store.reportLoading = false;
+    if (store.view === "report") renderApp();
+  }
+}
+
+async function loadApprovals() {
+  store.approvalLoading = true;
+  store.approvalError = "";
+  renderApp();
+  try {
+    const result = await fetchApprovals({ status: "PENDING", pageSize: 100 });
+    store.approvalItems = result.items || [];
+    store.approvalSummary = result.summary || null;
+  } catch (error) {
+    store.approvalError = error.message || "Không tải được danh sách trình ký.";
+  } finally {
+    store.approvalLoading = false;
+    if (store.view === "appr") renderApp();
+  }
+}
+
+async function loadExtensions() {
+  store.extensionLoading = true;
+  store.extensionError = "";
+  renderApp();
+  try {
+    const result = await fetchExtensions({
+      scope: canApproveExtensions() ? "queue" : "mine",
+      status: "ALL",
+      pageSize: 100,
+    });
+    store.extensionItems = result.items || [];
+    store.extensionSummary = result.summary || null;
+  } catch (error) {
+    store.extensionError = error.message || "Không tải được danh sách đề xuất gia hạn.";
+  } finally {
+    store.extensionLoading = false;
+    if (store.view === "extensions") renderApp();
+  }
+}
+
+async function handleApprovalDecision(form) {
+  const approvalId = Number(form.dataset.approvalId);
+  const decision = form.dataset.decision || "APPROVE";
+  const note = form.querySelector('[name="note"]')?.value.trim() || "";
+  if (decision === "RETURN" && !note) {
+    store.approvalError = "Vui lòng nhập lý do trả lại dự thảo.";
+    renderApp();
+    return;
+  }
+  try {
+    await decideApproval(approvalId, {
+      decision,
+      note,
+      rowVer: form.dataset.rowVer || null,
+    });
+    toast(decision === "APPROVE" ? "Đã phê duyệt văn bản." : "Đã trả lại dự thảo.");
+    await loadApprovals();
+  } catch (error) {
+    store.approvalError = error.message || "Không thể cập nhật lượt trình ký.";
+    renderApp();
+  }
+}
+
+async function handleExtensionDecision(form) {
+  const requestId = Number(form.dataset.requestId);
+  const decision = form.dataset.decision || "APPROVE";
+  const note = form.querySelector('[name="note"]')?.value.trim() || "";
+  if (decision === "REJECT" && !note) {
+    store.extensionError = "Vui lòng nhập lý do từ chối gia hạn.";
+    renderApp();
+    return;
+  }
+  try {
+    await decideExtension(requestId, {
+      decision,
+      note,
+      rowVer: form.dataset.rowVer || null,
+    });
+    toast(decision === "APPROVE" ? "Đã duyệt gia hạn." : "Đã từ chối đề xuất gia hạn.");
+    await loadExtensions();
+  } catch (error) {
+    store.extensionError = error.message || "Không thể xử lý đề xuất gia hạn.";
+    renderApp();
+  }
+}
+
 function navigate(view, params = {}) {
   store.view = view;
   store.params = params;
@@ -196,6 +380,7 @@ function navigate(view, params = {}) {
     deadline: params.dl || "",
     fieldId: "",
     keyword: "",
+    assignee: "",
   };
   renderApp();
   window.scrollTo(0, 0);
@@ -205,6 +390,16 @@ function navigate(view, params = {}) {
   } else if (view === "mine" || view === "tasks") {
     const scopeName = view === "tasks" && params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+  } else if (["incoming", "registry", "outgoing"].includes(view)) {
+    void loadDocumentItems();
+  } else if (view === "appr") {
+    void loadApprovals();
+  } else if (view === "extensions") {
+    void loadExtensions();
+  } else if (view === "tracking") {
+    void loadTaskList("all");
+  } else if (view === "report") {
+    void loadMeetingReport();
   }
 }
 
@@ -235,7 +430,7 @@ function goBack() {
   const prev = store.backStack;
   store.view = prev.view;
   store.params = prev.params;
-  store.filters = prev.filters || { status: "", deadline: "", fieldId: "", keyword: "" };
+  store.filters = prev.filters || { status: "", deadline: "", fieldId: "", keyword: "", assignee: "" };
   store.backStack = null;
   store.error = "";
   renderApp();
@@ -245,6 +440,30 @@ function goBack() {
   } else if (store.view === "mine" || store.view === "tasks") {
     const scopeName = store.view === "tasks" && store.params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+  } else if (store.view === "appr") {
+    void loadApprovals();
+  } else if (store.view === "extensions") {
+    void loadExtensions();
+  }
+}
+
+async function handleQuickLogin(username) {
+  if (!username || store.authBusy) return;
+  const password = "Demo@123";
+  store.authBusy = true;
+  store.error = "";
+  renderApp();
+  try {
+    const sessionData = await loginWithCredentials({ username, password });
+    applySession(sessionData);
+    store.showPassword = false;
+    navigate("today");
+  } catch (error) {
+    store.error = error.message;
+    renderApp();
+  } finally {
+    store.authBusy = false;
+    if (!store.user) renderApp();
   }
 }
 
@@ -367,7 +586,7 @@ function handleQuickAsk(presetQuestion) {
     return;
   }
   answerEl.textContent =
-    "Chức năng Hỏi tình hình đã hoàn thiện giao diện ở Sprint 1. Bộ máy tra cứu dữ liệu thực theo phân quyền sẽ được tích hợp ở Sprint 3.";
+    "Mình đã nhận câu hỏi. Bạn có thể hỏi về công việc được giao, nhiệm vụ sắp đến hạn, nhiệm vụ quá hạn hoặc hồ sơ đang chờ xử lý.";
 }
 
 /* ==========================================================================
@@ -391,12 +610,82 @@ document.addEventListener("click", (event) => {
       renderApp();
       break;
 
+    case "quick-login":
+      void handleQuickLogin(target.dataset.username);
+      break;
+
     case "check-health":
       void refreshHealthStatus();
       break;
 
     case "nav":
       navigate(target.dataset.view);
+      break;
+
+    case "new-meeting":
+      toggleMeetingForm();
+      renderApp();
+      document.querySelector("#meeting-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      break;
+
+    case "cancel-meeting-edit":
+      resetMeetingEditor();
+      renderApp();
+      break;
+
+    case "edit-meeting":
+      if (editMeeting(target.dataset.id)) {
+        renderApp();
+        document.querySelector("#meeting-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      break;
+
+    case "delete-meeting":
+      if (window.confirm("Bạn có chắc chắn muốn xóa lịch họp này?")) {
+        deleteMeeting(target.dataset.id);
+        renderApp();
+        toast("Đã xóa lịch họp.");
+      }
+      break;
+
+    case "select-meeting-day":
+      selectMeetingDate(target.dataset.date);
+      renderApp();
+      break;
+
+    case "meeting-month-prev":
+      changeMeetingMonth(-1);
+      renderApp();
+      break;
+
+    case "meeting-month-next":
+      changeMeetingMonth(1);
+      renderApp();
+      break;
+
+    case "meeting-month-today":
+      goToMeetingToday();
+      renderApp();
+      break;
+
+    case "request-notification":
+      if (!("Notification" in window)) {
+        toast("Trình duyệt này không hỗ trợ thông báo.");
+      } else {
+        Notification.requestPermission().then((permission) => {
+          toast(permission === "granted" ? "Đã cho phép thông báo trình duyệt." : "Chưa được cấp quyền thông báo.");
+          if (permission === "granted") checkMeetingReminders();
+        });
+      }
+      break;
+
+    case "reload-report":
+      void loadMeetingReport();
+      break;
+
+    case "export-meeting-report":
+      exportMeetingReport();
+      toast("Đã xuất báo cáo CSV từ dữ liệu đang hiển thị.");
       break;
 
     case "nav-tasks-filter":
@@ -409,6 +698,71 @@ document.addEventListener("click", (event) => {
 
     case "nav-docs-dir":
       navigate("docs", { k: "dir" });
+      break;
+
+    case "reload-approvals":
+      void loadApprovals();
+      break;
+
+    case "reload-extensions":
+      void loadExtensions();
+      break;
+
+    case "toggle-incoming-form":
+      store.incomingFormOpen = !store.incomingFormOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "toggle-outgoing-form":
+      store.outgoingFormOpen = !store.outgoingFormOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "register-incoming":
+      try {
+        registerIncomingDocument(target.dataset.id, getDocumentActor());
+        void loadDocumentItems();
+        toast("Đã vào sổ văn bản đến trong dữ liệu demo");
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "issue-outgoing":
+      try {
+        issueOutgoingDocument(target.dataset.id, getDocumentActor());
+        void loadDocumentItems();
+        toast("Đã cấp số trong dữ liệu demo");
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "select-book-tab": {
+      const book = getDocumentBooks().find((item) => item.code === target.dataset.code);
+      store.activeBookTab = store.activeBookTab === target.dataset.code ? "" : target.dataset.code;
+      store.docFilters.bookId = store.activeBookTab ? String(book?.book_id || "") : "";
+      void loadDocumentItems();
+      break;
+    }
+
+    case "toggle-book-lock":
+      try {
+        const book = toggleBookStatus(target.dataset.bookId, store.user?.full_name);
+        renderApp();
+        toast(`${book.name}: ${book.is_active ? "đã mở" : "đã khóa"} trong dữ liệu demo`);
+      } catch (error) {
+        store.error = error.message;
+        renderApp();
+      }
+      break;
+
+    case "reset-doc-filters":
+      resetDocumentFilters();
       break;
 
     case "open-task":
@@ -467,7 +821,7 @@ document.addEventListener("click", (event) => {
         openDetail("doc", { id: note.entityId });
       } else {
         renderApp();
-        toast("Nghiệp vụ chi tiết của thông báo này thuộc Sprint 2");
+        toast("Thông báo này chưa liên kết tới một trang chi tiết.");
       }
       break;
     }
@@ -479,9 +833,7 @@ document.addEventListener("click", (event) => {
 
     case "sprint-info": {
       event.preventDefault();
-      const label = target.dataset.label || "Tính năng";
-      const sprint = target.dataset.sprint || "2";
-      toast(`${label}: triển khai ở Sprint ${sprint}`);
+      toast("Tác vụ này chưa có API xử lý trong phiên bản hiện tại.");
       break;
     }
 
@@ -491,6 +843,13 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const docFilterEl = event.target.closest("[data-doc-filter]");
+  if (docFilterEl) {
+    store.docFilters[docFilterEl.dataset.docFilter] = docFilterEl.value;
+    void loadDocumentItems();
+    return;
+  }
+
   const filterEl = event.target.closest("[data-filter]");
   if (filterEl) {
     const key = filterEl.dataset.filter;
@@ -513,10 +872,23 @@ document.addEventListener("change", (event) => {
   }
 });
 
+document.addEventListener("keydown", (event) => {
+  const filterEl = event.target.closest("[data-filter='keyword']");
+  if (store.view === "tracking" && filterEl && event.key === "Enter") {
+    event.preventDefault();
+    store.filters.keyword = filterEl.value;
+    renderApp();
+  }
+});
+
 document.addEventListener("input", (event) => {
   const filterEl = event.target.closest("[data-filter='keyword']");
   if (filterEl) {
     store.filters.keyword = filterEl.value;
+    // Trang Theo dõi nhiệm vụ không render lại toàn bộ DOM trong lúc nhập.
+    // Kết quả được cập nhật khi nhấn Enter hoặc khi ô tìm kiếm mất focus.
+    if (store.view === "tracking") return;
+
     const pos = filterEl.selectionStart;
     renderApp();
     const nextInput = document.querySelector("[data-filter='keyword']");
@@ -539,10 +911,47 @@ document.addEventListener("submit", (event) => {
   event.preventDefault();
 
   const formType = form.dataset.form;
-  if (formType === "login") {
+  if (formType === "decide-approval" || formType === "decide-extension") {
+    form.dataset.decision = event.submitter?.value || "APPROVE";
+  }
+  if (formType === "meeting") {
+    try {
+      saveMeetingFromForm(form);
+      renderApp();
+      toast("Đã lưu lịch họp.");
+    } catch (error) {
+      toast(error.message || "Không thể lưu lịch họp.");
+    }
+  } else if (formType === "login") {
     void handleLoginSubmit(form);
   } else if (formType === "update-task") {
     void handleTaskUpdateSubmit(form);
+  } else if (formType === "receive-incoming") {
+    try {
+      receiveIncomingDocument(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+      store.incomingFormOpen = false;
+      store.error = "";
+      void loadDocumentItems();
+      toast("Đã tiếp nhận văn bản vào dữ liệu demo trên trình duyệt");
+    } catch (error) {
+      store.error = error.message;
+      renderApp();
+    }
+  } else if (formType === "create-outgoing") {
+    try {
+      createOutgoingDraft(Object.fromEntries(new FormData(form).entries()), getDocumentActor());
+      store.outgoingFormOpen = false;
+      store.error = "";
+      void loadDocumentItems();
+      toast("Đã tạo dự thảo trong dữ liệu demo trên trình duyệt");
+    } catch (error) {
+      store.error = error.message;
+      renderApp();
+    }
+  } else if (formType === "decide-approval") {
+    void handleApprovalDecision(form);
+  } else if (formType === "decide-extension") {
+    void handleExtensionDecision(form);
   } else if (formType === "update-doc") {
     const docId = Number(form.dataset.id);
     const status = $("#doc-status-select", form)?.value || "PENDING";
@@ -599,3 +1008,6 @@ async function initialize() {
 }
 
 void initialize();
+window.setInterval(() => {
+  if (store.user) checkMeetingReminders();
+}, 30000);
