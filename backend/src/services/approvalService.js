@@ -123,6 +123,7 @@ function mapApprovalRow(row, dueSoonDays, todayStr) {
 async function listApprovals({
   userId,
   roleId,
+  onlyAssigned = false,
   status = "PENDING",
   fieldId,
   urgency,
@@ -175,6 +176,7 @@ async function listApprovals({
       .request()
       .input("user_id", sql.Int, userId)
       .input("role_id", sql.Int, roleId)
+      .input("only_assigned", sql.Bit, onlyAssigned)
       .input("today", sql.Date, effectiveToday)
       .query(`
         DECLARE @t DATE = ISNULL(@today, CAST(SYSDATETIME() AS DATE));
@@ -204,12 +206,14 @@ async function listApprovals({
             OR (a.status <> 'PENDING' AND a.decided_by = @user_id)
           )
           AND (a.status <> 'PENDING' OR (a.submitted_by <> @user_id AND d.created_by <> @user_id))
+          AND (@only_assigned = 0 OR a.approver_id = @user_id)
           AND (vd.document_id IS NOT NULL OR (a.status <> 'PENDING' AND a.decided_by = @user_id));
       `),
     pool
       .request()
       .input("user_id", sql.Int, userId)
       .input("role_id", sql.Int, roleId)
+      .input("only_assigned", sql.Bit, onlyAssigned)
       .input("today", sql.Date, effectiveToday)
       .input("status_filter", sql.VarChar(10), statusFilter)
       .input("field_id", sql.Int, parsedFieldId)
@@ -278,6 +282,7 @@ async function listApprovals({
             OR (a.status <> 'PENDING' AND a.decided_by = @user_id)
           )
           AND (a.status <> 'PENDING' OR (a.submitted_by <> @user_id AND d.created_by <> @user_id))
+          AND (@only_assigned = 0 OR a.approver_id = @user_id)
           AND (vd.document_id IS NOT NULL OR (a.status <> 'PENDING' AND a.decided_by = @user_id))
           AND (@status_filter IS NULL OR a.status = @status_filter)
           AND (@field_id IS NULL OR d.field_id = @field_id)

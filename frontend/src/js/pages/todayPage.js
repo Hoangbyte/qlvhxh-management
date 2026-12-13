@@ -14,6 +14,9 @@ import {
 } from "../state/store.js";
 import { addDaysFromToday, formatDate, getTodayMidnight, timeAgo } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
+import { quickAskState } from "../state/quickAsk.js";
+
+import { renderQuickAskResult } from "./quickAskView.js";
 
 function renderDocPreviewRow(doc) {
   const isOverdue = doc.due !== null && doc.due < 0;
@@ -148,7 +151,7 @@ export function renderTodayPage() {
       ]
     : [
         "Việc nào của tôi sắp đến hạn?",
-        "Hồ sơ nào đang chờ tôi xử lý?",
+        "Tiến độ của tôi theo lĩnh vực?",
         "Tôi còn bao nhiêu việc quá hạn?",
       ];
 
@@ -205,6 +208,8 @@ export function renderTodayPage() {
           <input
             type="text"
             id="quick-ask-input"
+            maxlength="200"
+            value="${esc(quickAskState.question)}"
             placeholder="Nhập câu hỏi về việc quá hạn, hồ sơ, tiến độ…"
           />
           <button type="button" class="btn p" data-action="quick-ask">Gửi</button>
@@ -217,7 +222,10 @@ export function renderTodayPage() {
             )
             .join("")}
         </div>
-        <div class="ask-answer" id="quick-ask-answer" aria-live="polite"></div>
+        <div class="ask-answer" id="quick-ask-answer" aria-live="polite"
+             aria-busy="${quickAskState.status === "LOADING"}">
+          ${renderQuickAskResult(quickAskState)}
+        </div>
       </section>
     </div>
 

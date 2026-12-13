@@ -20,7 +20,8 @@ import { renderTasksPage } from "./pages/tasksPage.js";
 import { renderTodayPage } from "./pages/todayPage.js";
 import { renderExtensionsPage } from "./pages/extensionsPage.js";
 import { fetchApprovals, decideApproval, fetchExtensions, decideExtension } from "./services/workflowService.js";
-import { setUnauthorizedHandler } from "./services/api.js";
+import { apiRequest, setUnauthorizedHandler } from "./services/api.js";
+import { resetQuickAsk, submitQuickAsk } from "./state/quickAsk.js";
 import {
   fetchCurrentSession,
   loginWithCredentials,
@@ -440,6 +441,7 @@ async function handleLoginSubmit(form) {
 }
 
 async function handleSwitchRole(roleId) {
+  resetQuickAsk();
   store.authBusy = true;
   store.error = "";
   renderApp();
@@ -460,6 +462,9 @@ async function handleSwitchRole(roleId) {
 }
 
 async function handleLogout() {
+  resetQuickAsk();
+  store.authBusy = true;
+  renderApp();
   let warning = "";
   try {
     await logoutSession();
@@ -467,6 +472,7 @@ async function handleLogout() {
     warning = `Đã thoát khỏi giao diện (${error.message})`;
   }
   clearSession();
+  store.authBusy = false;
   store.view = "login";
   store.error = warning;
   renderApp();
@@ -517,6 +523,7 @@ async function handleTaskUpdateSubmit(form) {
 }
 
 function handleQuickAsk(presetQuestion) {
+  if (store.authBusy) return;
   const input = $("#quick-ask-input");
   const answerEl = $("#quick-ask-answer");
   if (!input || !answerEl) return;
@@ -526,11 +533,19 @@ function handleQuickAsk(presetQuestion) {
   }
   const q = input.value.trim();
   if (!q) {
+    resetQuickAsk();
     answerEl.textContent = "Vui lòng nhập nội dung câu hỏi hoặc chọn một gợi ý phía trên.";
     return;
   }
-  answerEl.textContent =
-    "Chức năng Hỏi tình hình đã hoàn thiện giao diện ở Sprint 1. Bộ máy tra cứu dữ liệu thực theo phân quyền sẽ được tích hợp ở Sprint 3.";
+  void submitQuickAsk(q, async (question) => {
+    const { data } = await apiRequest("/api/quick-ask", {
+      method: "POST",
+      auth: true,
+      skipUnauthorizedHook: true,
+      body: JSON.stringify({ question }),
+    });
+    return data;
+  }, renderApp);
 }
 
 /* ==========================================================================

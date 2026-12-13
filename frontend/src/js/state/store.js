@@ -1,4 +1,5 @@
 import { ROLES, SESSION_STORAGE_KEY } from "../config/constants.js";
+import { resetQuickAsk } from "./quickAsk.js";
 
 /**
  * Trạng thái tập trung của ứng dụng Frontend QLVHXH.
@@ -81,6 +82,7 @@ export const store = {
 };
 
 export function applySession(data) {
+  resetQuickAsk();
   store.sessionId = data.session_id || store.sessionId;
   store.user = {
     ...data.user,
@@ -99,6 +101,7 @@ export function applySession(data) {
 }
 
 export function clearSession() {
+  resetQuickAsk();
   sessionStorage.removeItem(SESSION_STORAGE_KEY);
   store.sessionId = null;
   store.user = null;
