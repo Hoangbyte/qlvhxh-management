@@ -115,6 +115,8 @@ export const store = {
   extensionLoading: false,
   extensionError: "",
 
+  // Chế độ trình diễn: danh sách tài khoản mẫu để chọn nhanh ở trang đăng nhập
+  demo: { enabled: false, accounts: [], loaded: false },
   // Trạng thái xác thực & kiểm tra kết nối
   authBusy: false,
   showPassword: false,

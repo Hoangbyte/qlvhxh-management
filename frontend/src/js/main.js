@@ -51,6 +51,8 @@ import { fetchApprovals, decideApproval, fetchExtensions, decideExtension } from
 import { setUnauthorizedHandler } from "./services/api.js";
 import {
   fetchCurrentSession,
+  demoLogin,
+  fetchDemoAccounts,
   loginWithCredentials,
   logoutSession,
   switchUserRole,
@@ -735,6 +737,35 @@ async function handleLoginSubmit(form) {
   }
 }
 
+// Chế độ trình diễn: tải danh sách tài khoản mẫu cho trang đăng nhập
+async function loadDemoAccounts() {
+  try {
+    const data = await fetchDemoAccounts();
+    store.demo = { enabled: Boolean(data?.demo_mode), accounts: data?.accounts || [], loaded: true };
+  } catch {
+    store.demo = { enabled: false, accounts: [], loaded: true };
+  }
+  if (!store.user) renderApp();
+}
+
+async function handleDemoLogin(userId, roleId) {
+  store.authBusy = true;
+  store.error = "";
+  renderApp();
+  try {
+    const sessionData = await demoLogin({ userId, roleId });
+    applySession(sessionData);
+    navigate("today");
+    toast(`Đã vào với vai trò ${store.activeRole?.name || ""} (chế độ trình diễn)`);
+  } catch (error) {
+    store.error = error.message;
+    renderApp();
+  } finally {
+    store.authBusy = false;
+    if (!store.user) renderApp();
+  }
+}
+
 async function handleSwitchRole(roleId) {
   store.authBusy = true;
   store.error = "";
@@ -769,6 +800,7 @@ async function handleLogout() {
   store.error = warning;
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 }
 
 async function handleTaskUpdateSubmit(form) {
@@ -854,6 +886,10 @@ document.addEventListener("click", (event) => {
   const action = target.dataset.action;
 
   switch (action) {
+    case "demo-login":
+      void handleDemoLogin(target.dataset.userId, target.dataset.roleId);
+      break;
+
     case "toggle-password":
       store.showPassword = !store.showPassword;
       renderApp();
@@ -861,6 +897,7 @@ document.addEventListener("click", (event) => {
 
     case "check-health":
       void refreshHealthStatus();
+      void loadDemoAccounts();
       break;
 
     case "nav":
@@ -1386,6 +1423,7 @@ setUnauthorizedHandler((msg) => {
   store.error = msg || "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 });
 
 async function initialize() {
@@ -1409,6 +1447,7 @@ async function initialize() {
 
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 }
 
 void initialize();

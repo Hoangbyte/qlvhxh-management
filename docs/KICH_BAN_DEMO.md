@@ -1,6 +1,6 @@
 # Kịch bản demo QLVHXH (khoảng 15 phút)
 
-Chuẩn bị: dựng CSDL mới theo README (01 → 14), chạy backend và frontend, mở `http://localhost:5173`. Mật khẩu mọi tài khoản demo: `Demo@123`. Nên mở 2 trình duyệt (hoặc 1 cửa sổ ẩn danh) để đổi vai trò nhanh.
+Chuẩn bị: bấm `CHAY_DU_AN.bat` (hoặc dựng CSDL 01 → 14 theo README rồi chạy backend, frontend), mở `http://localhost:5173`. Mật khẩu mọi tài khoản demo: `Demo@123` (danh sách đầy đủ: `docs/TAI_KHOAN_DEMO.md`). Ở chế độ trình diễn, bấm vào một người trong khung **Chọn nhanh vai trò mẫu** để vào ngay; muốn đổi người thì Đăng xuất rồi bấm người khác.
 
 | Tài khoản | Vai trò |
 |---|---|

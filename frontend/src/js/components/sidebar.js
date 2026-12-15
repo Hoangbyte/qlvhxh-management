@@ -16,9 +16,9 @@ export function renderSidebar() {
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
-      <img src="${emblemUrl}" alt="Biểu trưng Phòng quản lý hành chính Xã" />
+      <img src="${emblemUrl}" alt="Biểu trưng Phòng Văn hóa – Xã hội" />
       <div class="brand-text">
-        <strong>Phòng Hành chính Xã</strong>
+        <strong>Phòng Văn hóa – Xã hội</strong>
         <span>Hệ thống điều hành nội bộ</span>
       </div>
     </div>
