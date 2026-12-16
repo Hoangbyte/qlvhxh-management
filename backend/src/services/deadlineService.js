@@ -2,7 +2,8 @@ const { getPool, sql } = require("../config/db");
 const { AppError } = require("../utils/apiResponse");
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_TASK_STATUSES = new Set(["NEW", "IN_PROGRESS", "DONE", "CANCELLED"]);
+// SUBMITTED = Chờ đánh giá, RETURNED = Bị trả lại (CSDL file 16)
+const VALID_TASK_STATUSES = new Set(["NEW", "IN_PROGRESS", "SUBMITTED", "RETURNED", "DONE", "CANCELLED"]);
 const VALID_DEADLINE_STATES = new Set([
   "OVERDUE",
   "DUE_SOON",
@@ -826,6 +827,7 @@ async function updateTaskProgress({
   note,
   rowVer,
   today,
+  lateReason,
 }) {
   const parsedTaskId = parsePositiveInt(taskId, "Mã nhiệm vụ");
   if (!parsedTaskId) {
@@ -897,6 +899,11 @@ async function updateTaskProgress({
       ? note.trim().slice(0, 1000)
       : null;
 
+  const cleanLateReason =
+    typeof lateReason === "string" && lateReason.trim().length > 0
+      ? lateReason.trim().slice(0, 1000)
+      : null;
+
   const pool = await getPool();
   await pool
     .request()
@@ -907,6 +914,8 @@ async function updateTaskProgress({
     .input("progress", sql.TinyInt, effectiveProgress)
     .input("note", sql.NVarChar(1000), cleanNote)
     .input("row_ver", sql.VarBinary(8), rowVerBuffer)
+    // File 16: việc quá hạn báo tiến độ < 100% phải có lý do chậm (BR48)
+    .input("late_reason", sql.NVarChar(1000), cleanLateReason)
     .query(`
       EXEC dbo.sp_update_task_progress
         @user_id = @user_id,
@@ -915,7 +924,8 @@ async function updateTaskProgress({
         @new_status = @new_status,
         @progress = @progress,
         @note = @note,
-        @row_ver = @row_ver
+        @row_ver = @row_ver,
+        @late_reason = @late_reason
     `);
 
   return getTaskDeadlineDetail({

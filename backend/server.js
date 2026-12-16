@@ -14,6 +14,8 @@ const { createAttachmentRouter } = require("./src/routes/attachmentRoutes");
 const meetingRoutes = require("./src/routes/meetingRoutes");
 const briefingRoutes = require("./src/routes/briefingRoutes");
 const quickAskRoutes = require("./src/routes/quickAskRoutes");
+const adminRoutes = require("./src/routes/adminRoutes");        // bổ sung: tài khoản, nhật ký, dữ liệu mẫu
+const draftingRoutes = require("./src/routes/draftingRoutes");  // bổ sung: soạn thảo theo mẫu NĐ 30
 const {
   mapErrorToHttp,
   sendError,
@@ -28,6 +30,8 @@ const PORT = Number(process.env.PORT || 8080);
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "http://localhost:5173",
+    // cho trình duyệt đọc tên tệp khi tải .docx / .csv
+    exposedHeaders: ["Content-Disposition"],
   }),
 );
 app.use(express.json());
@@ -62,6 +66,8 @@ app.use("/api/extensions", extensionRoutes);
 app.use("/api/meetings", meetingRoutes);     // 3.3
 app.use("/api/briefing", briefingRoutes);    // 3.2
 app.use("/api/quick-ask", quickAskRoutes);   // 3.4
+app.use("/api/admin", adminRoutes);
+app.use("/api/drafting", draftingRoutes);
 app.use("/api/documents", createAttachmentRouter());
 app.use("/api", sprint1Routes);
 

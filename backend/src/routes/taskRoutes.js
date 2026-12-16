@@ -1,6 +1,7 @@
 const express = require("express");
 const deadlineService = require("../services/deadlineService");
 const taskAssignService = require("../services/taskAssignService");
+const taskLifecycleService = require("../services/taskLifecycleService");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { sendSuccess } = require("../utils/apiResponse");
 
@@ -160,6 +161,7 @@ router.post("/", async (req, res, next) => {
       priority: body.priority,
       documentId: body.document_id,
       meetingId: body.meeting_id,
+      parentTaskId: body.parent_task_id,
     });
     return sendSuccess(res, data, 201);
   } catch (error) {
@@ -200,6 +202,111 @@ router.post("/:id/cancel", async (req, res, next) => {
       ipAddress: getClientIp(req),
     });
     return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+/* ---------------- Vòng đời nhiệm vụ (bổ sung, CSDL file 16) ---------------- */
+function ctx(req) {
+  return { userId: req.auth.user.user_id, roleId: req.auth.active_role.role_id, ipAddress: getClientIp(req) };
+}
+
+// Việc mình đã giao đang chờ mình: kết quả chờ đánh giá, việc bị trả lại
+router.get("/my-queue", async (req, res, next) => {
+  try {
+    return sendSuccess(res, await taskLifecycleService.listMyQueue(ctx(req)));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/:id/lifecycle", async (req, res, next) => {
+  try {
+    return sendSuccess(res, await taskLifecycleService.getLifecycle({ ...ctx(req), taskId: req.params.id }));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Nhận việc. Body: row_ver?
+router.post("/:id/accept", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    return sendSuccess(res, await taskLifecycleService.acceptTask({ ...ctx(req), taskId: req.params.id, rowVer: body.row_ver }));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Trả lại việc giao sai. Body: reason, row_ver?
+router.post("/:id/return", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    return sendSuccess(
+      res,
+      await taskLifecycleService.returnTask({ ...ctx(req), taskId: req.params.id, reason: body.reason, rowVer: body.row_ver }),
+    );
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Nộp kết quả. Body: result_note, evidence_note?, evidence_document_id?, reply_symbol? (ít nhất 1 minh chứng), row_ver?
+router.post("/:id/submit-result", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    return sendSuccess(
+      res,
+      await taskLifecycleService.submitResult({
+        ...ctx(req),
+        taskId: req.params.id,
+        resultNote: body.result_note,
+        evidenceNote: body.evidence_note,
+        evidenceDocumentId: body.evidence_document_id,
+        replySymbol: body.reply_symbol,
+        rowVer: body.row_ver,
+      }),
+    );
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Đánh giá kết quả. Body: decision (PASS | FAIL), note (bắt buộc khi FAIL), row_ver?
+router.post("/:id/evaluate", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    return sendSuccess(
+      res,
+      await taskLifecycleService.evaluateResult({
+        ...ctx(req),
+        taskId: req.params.id,
+        decision: body.decision,
+        note: body.note,
+        rowVer: body.row_ver,
+      }),
+    );
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Giao tiếp việc con. Body: title, assignee_id, due_date, description?, priority?, field_id? (mặc định theo việc cha)
+router.post("/:id/subtasks", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await taskLifecycleService.assignSubtask({
+      ...ctx(req),
+      parentTaskId: req.params.id,
+      title: body.title,
+      description: body.description,
+      fieldId: body.field_id,
+      assigneeId: body.assignee_id,
+      dueDate: body.due_date,
+      priority: body.priority,
+    });
+    return sendSuccess(res, data, 201);
   } catch (error) {
     return next(error);
   }
@@ -258,6 +365,7 @@ async function handleUpdateProgress(req, res, next) {
       note: body.note ?? body.result_note,
       rowVer: body.row_ver,
       today: body.today ?? req.query.today,
+      lateReason: body.late_reason,
     });
     return sendSuccess(res, data);
   } catch (error) {

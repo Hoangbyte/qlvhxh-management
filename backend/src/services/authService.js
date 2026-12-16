@@ -219,6 +219,7 @@ async function getSessionContext(pool, sessionId, { touch = true } = {}) {
         u.phone,
         u.is_active,
         u.is_demo_account,
+        u.must_change_password,
         r.code AS role_code,
         r.name AS role_name,
         r.role_level,
@@ -350,6 +351,8 @@ async function getSessionContext(pool, sessionId, { touch = true } = {}) {
       email: row.email,
       phone: row.phone,
       is_demo_account: Boolean(row.is_demo_account),
+      // File 16: tài khoản đang dùng mật khẩu tạm phải đổi mật khẩu trước khi dùng hệ thống
+      must_change_password: Boolean(row.must_change_password),
     },
     active_role: mapRoleSummary({
       role_id: row.active_role_id,
@@ -450,6 +453,9 @@ async function login({
         is_demo_account,
         failed_login_count,
         locked_until,
+        must_change_password,
+        CASE WHEN must_change_password = 1 AND temp_password_expires_at IS NOT NULL
+                  AND temp_password_expires_at <= SYSDATETIME() THEN 1 ELSE 0 END AS temp_password_expired,
         CASE WHEN locked_until IS NOT NULL AND locked_until > SYSDATETIME() THEN 1 ELSE 0 END AS is_currently_locked,
         CASE WHEN locked_until IS NOT NULL AND locked_until <= SYSDATETIME() THEN 1 ELSE 0 END AS lock_expired
       FROM dbo.users
@@ -610,6 +616,23 @@ async function login({
       401,
       "UNAUTHORIZED",
       "Tên đăng nhập hoặc mật khẩu không đúng.",
+    );
+  }
+
+  // File 16: mật khẩu tạm quá hạn dùng thì không cho vào, đề nghị Trưởng phòng cấp lại
+  if (Number(user.temp_password_expired) === 1) {
+    await writeAudit(pool, {
+      userId: user.user_id,
+      roleId: null,
+      action: "LOGIN_FAILED",
+      detail: { reason: "TEMP_PASSWORD_EXPIRED" },
+      ipAddress,
+    });
+    throw new AppError(
+      403,
+      "TEMP_PASSWORD_EXPIRED",
+      "Mật khẩu tạm đã hết hạn. Vui lòng đề nghị Trưởng phòng cấp lại mật khẩu.",
+      50403,
     );
   }
 
@@ -1001,8 +1024,67 @@ async function getPermissions({ userId, activeRoleId }) {
   };
 }
 
+/* ---------------- Đổi mật khẩu (bổ sung, CSDL file 16) ---------------- */
+const PASSWORD_MAX_LENGTH = 72; // bcrypt chỉ dùng 72 byte đầu
+
+/** Quy tắc mật khẩu: đủ độ dài, có chữ và số, không trùng tên đăng nhập. Trả câu lỗi hoặc null. */
+function validatePasswordPolicy(password, { username = "", minLength = 8 } = {}) {
+  if (typeof password !== "string" || password.length === 0) return "Vui lòng nhập mật khẩu mới.";
+  if (password.length < minLength) return `Mật khẩu mới phải có ít nhất ${minLength} ký tự.`;
+  if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_LENGTH) return `Mật khẩu mới tối đa ${PASSWORD_MAX_LENGTH} byte.`;
+  if (!/[A-Za-zÀ-ỹ]/.test(password) || !/\d/.test(password)) return "Mật khẩu mới phải có cả chữ và số.";
+  if (/\s/.test(password)) return "Mật khẩu không được chứa khoảng trắng.";
+  if (username && password.toLowerCase().includes(String(username).toLowerCase())) {
+    return "Mật khẩu không được chứa tên đăng nhập.";
+  }
+  return null;
+}
+
+async function getPasswordMinLength(pool) {
+  const r = await pool.request().query("SELECT ISNULL(dbo.fn_setting_int('PASSWORD_MIN_LENGTH'), 8) AS min_length");
+  return Math.max(6, Number(r.recordset?.[0]?.min_length || 8));
+}
+
+async function changePassword({ sessionId, userId, roleId, currentPassword, newPassword, ipAddress }) {
+  if (typeof currentPassword !== "string" || currentPassword.length === 0) {
+    throw new AppError(400, "BAD_REQUEST", "Vui lòng nhập mật khẩu hiện tại.", 50400);
+  }
+  const pool = await getPool();
+  const userResult = await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .query("SELECT user_id, username, password_hash FROM dbo.users WHERE user_id = @user_id AND is_active = 1");
+  const user = userResult.recordset?.[0];
+  if (!user) throw new AppError(403, "FORBIDDEN", "Tài khoản không hoạt động.", 50403);
+
+  const matched = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!matched) {
+    await writeAudit(pool, { userId, roleId, action: "ACCESS_DENIED", detail: { reason: "WRONG_CURRENT_PASSWORD" }, ipAddress });
+    throw new AppError(400, "BAD_REQUEST", "Mật khẩu hiện tại không đúng.", 50400);
+  }
+  const minLength = await getPasswordMinLength(pool);
+  const policyError = validatePasswordPolicy(newPassword, { username: user.username, minLength });
+  if (policyError) throw new AppError(400, "BAD_REQUEST", policyError, 50400);
+  if (await bcrypt.compare(newPassword, user.password_hash)) {
+    throw new AppError(400, "BAD_REQUEST", "Mật khẩu mới phải khác mật khẩu hiện tại.", 50400);
+  }
+
+  const hash = await bcrypt.hash(newPassword, 10);
+  await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("session_id", sql.UniqueIdentifier, sessionId)
+    .input("password_hash", sql.VarChar(255), hash)
+    .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
+    .execute("dbo.sp_change_password");
+  return { changed: true, other_sessions_revoked: true };
+}
+
 module.exports = {
   isValidUuid,
+  validatePasswordPolicy,
+  changePassword,
   getAuthSettings,
   getSessionContext,
   login,

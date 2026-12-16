@@ -87,6 +87,25 @@ router.post("/logout", requireAuth, async (req, res, next) => {
   }
 });
 
+// Đổi mật khẩu (bổ sung, CSDL file 16). Body: current_password, new_password.
+// Giữ phiên hiện tại, thu hồi các phiên khác; bỏ cờ "bắt buộc đổi mật khẩu tạm".
+router.post("/change-password", requireAuth, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await authService.changePassword({
+      sessionId: req.auth.session_id,
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      currentPassword: body.current_password,
+      newPassword: body.new_password,
+      ipAddress: getClientIp(req),
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post("/switch-role", requireAuth, async (req, res, next) => {
   try {
     const body = req.body || {};

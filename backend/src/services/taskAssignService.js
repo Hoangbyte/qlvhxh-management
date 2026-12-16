@@ -100,6 +100,7 @@ async function assignTask({
   priority,
   documentId,
   meetingId,
+  parentTaskId,
 }) {
   const cleanTitle = requiredText(title, 300, "Tên nhiệm vụ");
   const parsedField = required(parsePositiveInt(fieldId, "Lĩnh vực"), "lĩnh vực");
@@ -126,9 +127,10 @@ async function assignTask({
     .input("priority", sql.VarChar(10), normalizedPriority)
     .input("document_id", sql.Int, parsePositiveInt(documentId, "Mã văn bản"))
     .input("meeting_id", sql.Int, parsePositiveInt(meetingId, "Mã cuộc họp"))
+    .input("parent_task_id", sql.Int, parsePositiveInt(parentTaskId, "Mã việc cha"))
     .output("task_id", sql.Int)
     .execute("dbo.sp_assign_task");
-  return { task_id: result.output.task_id, status: "NEW" };
+  return { task_id: result.output.task_id, status: "NEW", parent_task_id: parsePositiveInt(parentTaskId, "Mã việc cha") };
 }
 
 async function getTaskRowVer(pool, taskId) {
