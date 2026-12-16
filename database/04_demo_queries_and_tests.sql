@@ -365,6 +365,9 @@ BEGIN TRY
     DECLARE @today DATE = CAST(SYSDATETIME() AS DATE), @before INT, @after INT;
     SELECT @before = overdue_tasks FROM dbo.fn_today_cards(2, 2, @today);
     EXEC dbo.sp_update_task_progress @user_id = 5, @role_id = 5, @task_id = 2, @new_status = 'DONE', @progress = 100, @note = N'Đã gửi';
+    -- Từ file 16: "Hoàn thành" = nộp kết quả, người giao (TP) đánh giá Đạt thì mới Hoàn thành
+    IF (SELECT status FROM dbo.tasks WHERE task_id = 2) = 'SUBMITTED'
+        EXEC dbo.sp_evaluate_task_result @user_id = 2, @role_id = 2, @task_id = 2, @decision = 'PASS';
     SELECT @after = overdue_tasks FROM dbo.fn_today_cards(2, 2, @today);
     PRINT CONCAT(N'   ', IIF(@after = @before - 1, N'PASS', N'FAIL'), N': quá hạn ', @before, N' -> ', @after);
 END TRY
