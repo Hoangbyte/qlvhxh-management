@@ -355,3 +355,26 @@ Các API văn bản ở phần này chỉ đọc. Không bao gồm tải lên/t�
 | `POST /api/documents/books/:id/status` | khóa: `F09 / C`; mở lại: Trưởng phòng | `{is_active, reason}`. |
 
 Nhắc lịch họp (`MEETING_REMINDER`) và cảnh báo hạn nhiệm vụ (`TASK_DUE_SOON`, `TASK_OVERDUE`) được sinh khi người dùng mở thông báo hoặc lịch họp (tối đa 1 lần / phút, chống trùng bằng `dedupe_key`), không cần chạy tác vụ định kỳ riêng.
+
+## 9. API bổ sung (vòng đời nhiệm vụ, tài khoản, soạn thảo NĐ 30)
+
+Chi tiết và ví dụ: `docs/BO_SUNG_TINH_NANG.md` mục 3. Tất cả cần `Authorization: Bearer <session_id>`; lỗi theo bảng mục 4.
+
+| Phương thức, đường dẫn | Việc | Ai được |
+|---|---|---|
+| `GET /api/tasks/:id/lifecycle` | Mốc nhận / trả lại / nộp, các lần nộp kết quả, việc cha, việc con, nút được bấm | Người xem được việc |
+| `GET /api/tasks/my-queue` | Việc mình giao đang *Bị trả lại* / *Chờ đánh giá* | Người giao |
+| `POST /api/tasks/:id/accept` | Nhận việc | Người được giao, việc *Mới giao* |
+| `POST /api/tasks/:id/return` `{reason}` | Trả lại việc giao sai | Người được giao, chưa nhận |
+| `POST /api/tasks/:id/submit-result` `{result_note, evidence_note?, reply_symbol?, evidence_document_id?}` | Nộp kết quả (≥ 1 minh chứng) | Người được giao |
+| `POST /api/tasks/:id/evaluate` `{decision: PASS\|FAIL, note}` | Đánh giá | Người giao |
+| `POST /api/tasks/:id/subtasks` `{title, assignee_id, due_date}` | Giao tiếp việc con | Người đang làm việc cha, có quyền giao việc |
+| `PATCH /api/tasks/:id/progress` thêm `late_reason` | Bắt buộc khi việc đã quá hạn | Người được giao |
+| `POST /api/auth/change-password` `{current_password, new_password}` | Đổi mật khẩu | Mọi người |
+| `GET/POST /api/admin/users`, `PUT /api/admin/users/:id`, `POST .../reset-password`, `POST .../status` | Quản trị tài khoản | TP (PCT chỉ xem) |
+| `GET /api/admin/audit-logs?from_date&to_date&action&entity_type&entity_id&keyword&page` | Nhật ký thao tác | PCT, TP |
+| `GET /api/admin/demo-data`, `POST /api/admin/demo-data/reset` | Khôi phục dữ liệu mẫu (DEMO_MODE = 1) | TP |
+| `GET /api/drafting/templates`, `POST /api/drafting/check`, `POST /api/drafting/export` | Mẫu, kiểm tra thể thức, xuất .docx | Mọi người |
+| `POST /api/drafting/documents`, `GET/PUT /api/drafting/documents/:id`, `GET .../export` | Lưu / sửa / xuất dự thảo văn bản đi | Người soạn (F13) |
+
+Đăng nhập bằng mật khẩu tạm: mọi API ngoài `/api/auth/*` trả `403 PASSWORD_CHANGE_REQUIRED` cho tới khi đổi mật khẩu.

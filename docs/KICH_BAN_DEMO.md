@@ -38,8 +38,25 @@ Chuẩn bị: bấm `CHAY_DU_AN.bat` (hoặc dựng CSDL 01 → 14 theo README r
 18. `cv.yte` → **Hồ sơ chờ xử lý** → văn bản 1520/SYT-NVY → **Bắt đầu xử lý** (nhãn Đang xử lý) → ghi kết quả → **Hoàn thành xử lý** → văn bản chuyển Hoàn thành, TP nhận thông báo.
 19. `pct.vhxh` → Tổng hợp giao ban: xem được nhưng không có nút lưu / chốt (chỉ Trưởng phòng).
 
+## Phần 4 – Bổ sung: vòng đời nhiệm vụ, tài khoản, soạn thảo NĐ 30 – 8 phút
+
+Trước khi demo: `tp.vhxh` → **Quản trị hệ thống** → tab **Dữ liệu mẫu** → **Khôi phục dữ liệu mẫu** (mọi người đăng nhập lại).
+
+20. `cv.giaoduc` → **Việc của tôi** → mở NV000004 (khung vàng "chưa xác nhận nhận việc") → **Nhận việc**.
+21. `cv.dttg` → mở NV000010 → nhập lý do → **Trả lại việc giao sai**: việc biến mất khỏi Việc của tôi.
+22. `tp.vhxh` → **Việc của tôi**: khối "Việc đã giao đang chờ tôi" có NV000010 *Bị trả lại* → mở → **Giao lại** cho CV Văn hóa – Xã hội.
+23. `cv.yte` → mở NV000002 (quá hạn): ô **Lý do chậm** bắt buộc → lưu; TP nhận thông báo kèm lý do.
+24. `cv.yte` → mở NV000001 → **Nộp kết quả** (ghi số ký hiệu báo cáo, VD `15/KH-VHXH`) → *Chờ đánh giá*.
+25. `tp.vhxh` → mở NV000001 → **Chưa đạt** (bắt buộc nhận xét) → CV nộp lại → **Đạt** → *Hoàn thành*; xem "Lịch sử nộp kết quả và đánh giá".
+26. `tp.vhxh` → mở NV000014 (PCT giao TP) → **Giao tiếp việc con** cho CV Văn hóa – Xã hội → khối "Tiến độ các cấp".
+27. `tp.vhxh` → **Quản trị hệ thống** → **+ Tạo tài khoản** → mật khẩu tạm hiện một lần → đăng nhập tài khoản mới: bị giữ ở **Tài khoản của tôi** tới khi đổi mật khẩu.
+28. Tab **Nhật ký thao tác**: lọc hành động "Đánh giá kết quả" / "Tạo tài khoản".
+29. `cv.yte` → **Soạn thảo theo mẫu NĐ 30** → chọn **Kế hoạch** → gõ số `5`, ngày `ngày 5 tháng 1` → **Kiểm tra thể thức** báo lỗi thiếu số 0 → bấm **Sửa thành...** → "Đạt thể thức" → **Xuất .docx** (mở bằng Word) → **Lưu thành dự thảo văn bản đi** → trình ký như luồng Sprint 2.
+
 ## Câu hỏi thường gặp khi demo
 
 - *Vì sao CV mở link cuộc họp / văn bản không liên quan thì báo "không tìm thấy"?* Theo đặc tả §1.3: ngoài quyền xem trả 404 để không lộ thông tin có tồn tại.
 - *Số liệu giao ban lấy ở đâu, có tin được không?* Tính trong CSDL từ bảng nhiệm vụ, mỗi việc thuộc đúng một cột; hệ thống tự đối chiếu trước khi in. Báo cáo đã lưu là ảnh chụp số liệu tại thời điểm chốt.
+- *Kiểm tra thể thức có dùng AI không?* Không. 44 quy tắc viết tay theo NĐ 30/2020/NĐ-CP (số ký hiệu, ngày tháng, trích yếu, căn cứ, nơi nhận, quyền hạn ký...), mỗi lỗi có mã riêng, kiểm thử đơn vị được.
+- *Vì sao "Hoàn thành" phải qua đánh giá?* Người làm nộp kết quả kèm minh chứng; người giao đánh giá Đạt mới tính hoàn thành, đúng / trễ hạn tính theo lúc nộp. Tắt được bằng tham số `TASK_REVIEW_REQUIRED = 0`.
 - *Hỏi tình hình có dùng AI không?* Không. Phân tích câu hỏi bằng quy tắc từ khóa và chỉ truy vấn dữ liệu trong quyền của người hỏi.

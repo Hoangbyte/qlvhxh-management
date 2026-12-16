@@ -39,8 +39,11 @@ Chỉ với CSDL mới hoặc môi trường phát triển có thể xóa sạch
 | 9 | `database/12_sprint2_app_permissions.sql` | Quyền SQL cho các API Sprint 2 (sửa LỖI-08, sửa `@AppDatabaseUser`). |
 | 10 | `database/13_sprint3_dieu_hanh.sql` | Migration Sprint 3: chuyển / hủy việc, báo cáo giao ban đã lưu, lịch họp + nhắc lịch, trạng thái "Đang xử lý" hồ sơ, khóa sổ. Không xóa dữ liệu, chạy lại được. |
 | 11 | `database/14_sprint3_app_permissions.sql` | Quyền SQL cho các API Sprint 3 (sửa `@AppDatabaseUser`). |
+| 12 | `database/16_bo_sung_tinh_nang.sql` | Bổ sung (không dùng AI): vòng đời nhiệm vụ (nhận / trả lại / nộp kết quả / đánh giá / lý do chậm / việc con), quản trị tài khoản, tra cứu nhật ký, nội dung dự thảo theo mẫu NĐ 30. **Ghi đè** `sp_update_task_progress`, `sp_request_extension`, `sp_assign_task` (file 02) và `sp_reassign_task` (file 13): chạy lại 02 / 13 thì phải chạy lại 16. Không xóa dữ liệu, chạy lại được. |
+| 13 | `database/18_demo_snapshot.sql` | Chụp dữ liệu mẫu hiện tại làm mốc "đầu kịch bản demo" + thủ tục Khôi phục dữ liệu mẫu. Chạy ngay sau khi dựng CSDL mẫu; chạy lại bất cứ lúc nào muốn chụp mốc mới. |
+| 14 | `database/17_bo_sung_app_permissions.sql` | Quyền SQL cho các API bổ sung (sửa `@AppDatabaseUser`). |
 
-Kiểm thử SQL (chỉ chạy trên CSDL dựng lại được, xem tab *Messages* phải PASS hết): `04_demo_queries_and_tests.sql` (Sprint 1), `06_sprint2_tests.sql` (2.1.2), `09_tests_2_2_4_disposable_only.sql`, `11_tests_2_3_3_disposable_only.sql`, `15_tests_sprint3_disposable_only.sql` (Sprint 3, 20 ca). Hướng dẫn dùng thủ tục Sprint 2 cho backend: `docs/DB_SPRINT2_2.1.2.md`.
+Kiểm thử SQL (chỉ chạy trên CSDL dựng lại được, xem tab *Messages* phải PASS hết): `04_demo_queries_and_tests.sql` (Sprint 1), `06_sprint2_tests.sql` (2.1.2), `09_tests_2_2_4_disposable_only.sql`, `11_tests_2_3_3_disposable_only.sql`, `15_tests_sprint3_disposable_only.sql` (Sprint 3, 20 ca), `19_tests_bo_sung_disposable_only.sql` (phần bổ sung, 19 ca, cần file 18 vì dùng Khôi phục dữ liệu mẫu để làm sạch giữa các ca). Hướng dẫn dùng thủ tục Sprint 2 cho backend: `docs/DB_SPRINT2_2.1.2.md`.
 
 > **CẢNH BÁO:** `database/01_schema.sql` xóa các bảng hiện có trong `QLVHXH` trước khi tạo lại. Chạy script này trên CSDL đã có dữ liệu sẽ làm mất dữ liệu. Không dùng nó để sửa quyền hoặc cập nhật một CSDL đang được sử dụng.
 
@@ -113,3 +116,7 @@ $env:LIVE_API="1"; $env:LIVE_WRITE="1"; npm test   # thêm luồng ghi dữ li�
 - **Kịch bản demo theo vai trò:** `docs/KICH_BAN_DEMO.md`.
 - Quy ước chia nhánh Git: `docs/GIT_WORKFLOW.md`.
 - Quy ước Request/Response và mã lỗi API: `docs/API_CONVENTION.md`.
+
+## Tính năng bổ sung sau Sprint 3 (không dùng AI)
+
+Tóm tắt, API, kiểm thử: [docs/BO_SUNG_TINH_NANG.md](docs/BO_SUNG_TINH_NANG.md). Kịch bản demo: `docs/KICH_BAN_DEMO.md` phần 4.
