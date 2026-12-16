@@ -5,6 +5,7 @@ import "../css/layout/login.css";
 import "../css/layout/today.css";
 import "../css/layout/tasks.css";
 import "../css/layout/documents.css";
+import "../css/layout/extra.css";
 
 import { renderSidebar } from "./components/sidebar.js";
 import { renderTopbar } from "./components/topbar.js";
@@ -22,6 +23,11 @@ import { renderExtensionsPage } from "./pages/extensionsPage.js";
 import { canAssignTasks, renderTrackingPage } from "./pages/trackingPage.js";
 import { canViewBriefing, renderBriefingPage } from "./pages/briefingPage.js";
 import { canEditMeetings, renderMeetingDetailPage, renderMeetingsPage } from "./pages/meetingsPage.js";
+// Bổ sung: vòng đời nhiệm vụ, tài khoản, quản trị, soạn thảo NĐ 30
+import { renderAccountPage, renderAdminPage } from "./pages/adminPage.js";
+import { renderDraftingPage } from "./pages/draftingPage.js";
+import { renderMyQueue } from "./pages/taskLifecyclePanel.js";
+import { createExtraHandlers } from "./extraHandlers.js";
 import {
   askQuestion,
   assignTask,
@@ -89,6 +95,9 @@ import {
 import { applySession, canApproveExtensions, clearSession, isLeader, store } from "./state/store.js";
 import { $, toast } from "./utils/dom.js";
 
+// Khối xử lý phần bổ sung (các hàm truyền vào đều là khai báo function nên dùng được trước khi định nghĩa)
+const extra = createExtraHandlers({ renderApp, navigate, openDetail, runDocAction, refreshSession, forceLogout });
+
 function renderApp() {
   const appEl = $("#app");
   if (!appEl) return;
@@ -107,8 +116,19 @@ function renderApp() {
       viewHtml = renderTodayPage();
       break;
     case "mine":
+      viewHtml = renderMyQueue() + renderTasksPage();
+      break;
     case "tasks":
       viewHtml = renderTasksPage();
+      break;
+    case "account":
+      viewHtml = renderAccountPage();
+      break;
+    case "admin":
+      viewHtml = renderAdminPage();
+      break;
+    case "drafting":
+      viewHtml = renderDraftingPage();
       break;
     case "docs":
       viewHtml = renderDocsPage();
@@ -275,7 +295,7 @@ async function loadTaskDetail(taskId) {
   renderApp();
 
   try {
-    const detail = await fetchTaskDetail(taskId);
+    const [detail] = await Promise.all([fetchTaskDetail(taskId), extra.loadTaskLifecycle(taskId)]);
     if (reqId === store.detailRequestId && sid === store.sessionId) {
       store.taskDetail = detail;
     }
@@ -605,6 +625,11 @@ async function handleExtensionDecision(form) {
 }
 
 function navigate(view, params = {}) {
+  // Đăng nhập bằng mật khẩu tạm: chỉ vào được trang Tài khoản của tôi cho tới khi đổi mật khẩu
+  if (store.user?.must_change_password && view !== "account") {
+    view = "account";
+    params = {};
+  }
   store.view = view;
   store.params = params;
   store.backStack = null;
@@ -625,6 +650,11 @@ function navigate(view, params = {}) {
   } else if (view === "mine" || view === "tasks") {
     const scopeName = view === "tasks" && params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+    if (view === "mine") void extra.loadMyQueue();
+  } else if (view === "admin") {
+    void extra.loadAdmin();
+  } else if (view === "drafting") {
+    void extra.loadDrafting(params);
   } else if (["incoming", "registry", "outgoing"].includes(view)) {
     store.incomingFormOpen = false;
     store.outgoingFormOpen = false;
@@ -669,6 +699,8 @@ function openDetail(view, params) {
     void loadMeetingDetail(params.id);
   } else if (view === "doc") {
     void loadDocDetail(params.id);
+  } else if (view === "drafting") {
+    void extra.loadDrafting(params);
   }
 }
 
@@ -690,6 +722,11 @@ function goBack() {
   } else if (store.view === "mine" || store.view === "tasks") {
     const scopeName = store.view === "tasks" && store.params.all ? "all" : "mine";
     void loadTaskList(scopeName);
+    if (store.view === "mine") void extra.loadMyQueue();
+  } else if (store.view === "drafting") {
+    void extra.loadDrafting(store.params);
+  } else if (store.view === "admin") {
+    void extra.loadAdmin();
   } else if (store.view === "appr") {
     void loadApprovals();
   } else if (store.view === "extensions") {
@@ -727,7 +764,7 @@ async function handleLoginSubmit(form) {
     const sessionData = await loginWithCredentials({ username, password });
     applySession(sessionData);
     store.showPassword = false;
-    navigate("today");
+    navigate(store.user?.must_change_password ? "account" : "today");
   } catch (error) {
     store.error = error.message;
     renderApp();
@@ -811,6 +848,13 @@ async function handleTaskUpdateSubmit(form) {
   const newStatus = form.querySelector('input[name="st"]:checked')?.value;
   const progressPercent = Number($("#task-progress-range", form)?.value ?? 0);
   const note = $("#task-progress-note", form)?.value.trim() || "";
+  const lateReasonEl = $("#task-late-reason", form);
+  const lateReason = lateReasonEl?.value.trim() || "";
+  if (lateReasonEl && !lateReason) {
+    store.error = "Nhiệm vụ đã quá hạn: vui lòng ghi lý do chậm và biện pháp khắc phục.";
+    renderApp();
+    return;
+  }
 
   if (newStatus === "IN_PROGRESS" && progressPercent === 100) {
     store.error = "Tiến độ 100% cần chọn trạng thái Hoàn thành.";
@@ -829,8 +873,10 @@ async function handleTaskUpdateSubmit(form) {
       progressPercent: newStatus === "DONE" ? 100 : progressPercent,
       note,
       rowVer: task.rowVer,
+      lateReason,
     });
     store.taskDetail = updated;
+    await extra.loadTaskLifecycle(taskId);
     void loadDashboardSummaries();
     toast("Đã cập nhật tiến độ nhiệm vụ");
   } catch (error) {
@@ -1188,6 +1234,7 @@ document.addEventListener("click", (event) => {
     }
 
     default:
+      extra.handleClick(action, target);
       break;
   }
 });
@@ -1230,6 +1277,7 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  if (extra.handleInput(event)) return;
   const filterEl = event.target.closest("[data-filter='keyword']");
   if (filterEl) {
     store.filters.keyword = filterEl.value;
@@ -1404,6 +1452,8 @@ document.addEventListener("submit", (event) => {
     void handleApprovalDecision(form);
   } else if (formType === "decide-extension") {
     void handleExtensionDecision(form);
+  } else {
+    extra.handleSubmit(formType, form, event);
   }
 });
 
@@ -1417,6 +1467,23 @@ document.addEventListener("keydown", (event) => {
 /* ==========================================================================
    Khởi tạo ứng dụng & khôi phục phiên đăng nhập
    ========================================================================== */
+/* ----------------------- Bổ sung: kết nối khối xử lý mới ----------------------- */
+async function refreshSession() {
+  const context = await fetchCurrentSession();
+  applySession(context);
+}
+
+function forceLogout(message) {
+  clearSession();
+  clearDocumentCaches();
+  store.view = "login";
+  store.error = "";
+  renderApp();
+  toast(message);
+  void refreshHealthStatus();
+  void loadDemoAccounts();
+}
+
 setUnauthorizedHandler((msg) => {
   clearSession();
   store.view = "login";

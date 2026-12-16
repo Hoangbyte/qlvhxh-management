@@ -32,6 +32,7 @@ export function renderTopbar() {
       <span>${esc(store.activeRole.name)} ▾</span>
     </button>
 
+    <button type="button" class="btn" data-action="nav" data-view="account" title="Đổi mật khẩu">Tài khoản</button>
     <button type="button" class="btn" data-action="logout">Đăng xuất</button>
 
     ${

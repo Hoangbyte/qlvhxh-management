@@ -81,6 +81,18 @@ export const store = {
   },
   // Sprint 3 – 3.4 Hỏi tình hình
   quickAsk: { loading: false, result: null, error: "" },
+  // Bổ sung: vòng đời nhiệm vụ, quản trị, soạn thảo NĐ 30
+  taskLifecycle: null,
+  myQueue: null,
+  admin: {
+    tab: "users", users: [], roles: [], fields: [], loading: false, error: "", createOpen: false, tempPassword: null,
+    audit: { items: [], meta: null, filters: {}, actions: [], loading: false, page: 1 },
+    demo: null,
+  },
+  drafting: {
+    templates: [], code: "", content: null, check: null, docId: null, doc: null,
+    loading: false, error: "", readOnly: false, dirty: false,
+  },
   // Thông báo và số liệu Hôm nay từ API /api/notifications, /api/dashboard/*
   notifications: [],
   unreadNotifications: 0,
@@ -177,6 +189,11 @@ export function clearSession() {
   store.briefing = { ...store.briefing, summary: null, reports: [], report: null };
   store.meetings = { ...store.meetings, items: [], detail: null, formOpen: false, editing: null, options: null };
   store.quickAsk = { loading: false, result: null, error: "" };
+  store.taskLifecycle = null;
+  store.myQueue = null;
+  store.admin = { ...store.admin, tab: "users", users: [], tempPassword: null, createOpen: false, demo: null,
+    audit: { items: [], meta: null, filters: {}, actions: [], loading: false, page: 1 } };
+  store.drafting = { ...store.drafting, code: "", content: null, check: null, docId: null, doc: null, dirty: false };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "../utils/date.js";
 import { esc, pill, progressBar } from "../utils/dom.js";
 import { renderTaskLeaderActions } from "./trackingPage.js";
+import { renderLifecycleBottom, renderLifecycleTop } from "./taskLifecyclePanel.js";
 
 export function renderTaskDetailPage() {
   const t = store.taskDetail;
@@ -35,9 +36,13 @@ export function renderTaskDetailPage() {
   }
 
   const isMine = t.is_mine === true || t.to === store.user.id;
-  const isFinished = t.st === "DONE" || t.st === "CANCELLED";
+  // SUBMITTED (chờ đánh giá) và RETURNED (bị trả lại) cũng không cập nhật tiến độ được
+  const isFinished = ["DONE", "CANCELLED", "SUBMITTED", "RETURNED"].includes(t.st);
+  const lc = store.taskLifecycle && store.taskLifecycle.task_id === t.id ? store.taskLifecycle : null;
+  const reviewRequired = lc ? lc.review_required : false;
+  const lateRequired = Boolean(lc?.actions?.late_reason_required);
   const badge = getTaskDeadlineBadge(t);
-  const statusVariant = t.st === "DONE" ? "gr" : t.st === "IN_PROGRESS" ? "" : "am";
+  const statusVariant = t.st === "DONE" ? "gr" : t.st === "RETURNED" ? "rd" : t.st === "IN_PROGRESS" ? "" : "am";
 
   return `<div class="cols">
     <section class="pn" aria-label="Thông tin nhiệm vụ">
@@ -80,11 +85,12 @@ export function renderTaskDetailPage() {
     </section>
 
     <div>
+      ${renderLifecycleTop(t)}
       <section class="pn" aria-label="Cập nhật tiến độ">
         <h2><span>Cập nhật tiến độ</span></h2>
         ${
           isFinished
-            ? '<div class="empty">Nhiệm vụ đã kết thúc, không thể cập nhật thêm.</div>'
+            ? `<div class="empty">${t.st === "SUBMITTED" ? "Kết quả đã nộp, đang chờ người giao đánh giá." : t.st === "RETURNED" ? "Việc đã trả lại người giao." : "Nhiệm vụ đã kết thúc, không thể cập nhật thêm."}</div>`
             : !isMine
               ? '<div class="empty">Chỉ người được giao mới có quyền cập nhật tiến độ. Bạn đang xem ở chế độ chỉ đọc.</div>'
               : `<form class="fm" data-form="update-task" data-id="${t.id}">
@@ -93,10 +99,14 @@ export function renderTaskDetailPage() {
                       <input type="radio" name="st" value="IN_PROGRESS" checked data-action="task-status-radio" />
                       <span>Đang làm</span>
                     </label>
-                    <label>
+                    ${
+                      reviewRequired
+                        ? '<span class="mu">Làm xong thì dùng khối <strong>Nộp kết quả</strong> bên dưới.</span>'
+                        : `<label>
                       <input type="radio" name="st" value="DONE" data-action="task-status-radio" />
                       <span>Hoàn thành</span>
-                    </label>
+                    </label>`
+                    }
                   </div>
 
                   <label class="progress-control" for="task-progress-range">
@@ -118,6 +128,14 @@ export function renderTaskDetailPage() {
                     rows="3"
                     placeholder="Nhập ghi chú kết quả thực hiện hoặc vướng mắc (nếu có)..."
                   ></textarea>
+
+                  ${
+                    lateRequired
+                      ? `<label class="fm-col"><span class="err-text">Việc đã quá hạn – lý do chậm và biện pháp khắc phục *</span>
+                          <textarea id="task-late-reason" rows="2" required maxlength="1000"
+                            placeholder="VD: Chờ số liệu của Trạm Y tế; đã đôn đốc, hoàn thành trước thứ Sáu"></textarea></label>`
+                      : ""
+                  }
 
                   ${store.error ? `<div class="err" role="alert">${esc(store.error)}</div>` : ""}
 
@@ -151,6 +169,10 @@ export function renderTaskDetailPage() {
                       ${esc(TASK_STATUS[h.from] || h.from)} → <strong>${esc(
                         TASK_STATUS[h.to] || h.to,
                       )}</strong> (${h.pr}%)${h.note ? ` · ${esc(h.note)}` : ""}
+                      ${(() => {
+                        const late = (lc?.events || []).find((e) => e.update_id === h.id && e.late_reason);
+                        return late ? `<br><span class="err-text">Lý do chậm: ${esc(late.late_reason)}</span>` : "";
+                      })()}
                     </span>
                     <span class="mu">${esc(h.who || "")} · ${formatDateTime(h.at)}</span>
                   </div>`,
@@ -186,6 +208,7 @@ export function renderTaskDetailPage() {
             </section>`
           : ""
       }
+      ${renderLifecycleBottom(t)}
       ${renderTaskLeaderActions(t)}
     </div>
   </div>`;

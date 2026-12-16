@@ -37,8 +37,10 @@ export const ROLES = {
 
 /** Trạng thái nhiệm vụ (dbo.tasks.status) */
 export const TASK_STATUS = {
-  NEW: "Mới giao",
+  NEW: "Mới giao (chưa nhận)",
   IN_PROGRESS: "Đang làm",
+  SUBMITTED: "Chờ đánh giá",
+  RETURNED: "Bị trả lại",
   DONE: "Hoàn thành",
   CANCELLED: "Đã hủy",
 };
@@ -159,4 +161,7 @@ export const VIEW_TITLES = {
   briefing: "Tổng hợp giao ban",
   meetings: "Lịch họp lãnh đạo",
   meeting: "Chi tiết cuộc họp",
+  drafting: "Soạn thảo theo mẫu NĐ 30",
+  admin: "Quản trị hệ thống",
+  account: "Tài khoản của tôi",
 };

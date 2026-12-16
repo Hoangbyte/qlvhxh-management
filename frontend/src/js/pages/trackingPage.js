@@ -221,9 +221,11 @@ export function renderTrackingPage() {
 export function renderTaskLeaderActions(t) {
   if (!canAssignTasks() || !t || ["DONE", "CANCELLED"].includes(t.st)) return "";
   const assignees = (store.tracking.assignees || []).filter((a) => a.user_id !== t.to);
+  // Việc bị trả lại: giao lại ở khối "Việc bị trả lại"; việc chờ đánh giá: đánh giá trước rồi mới chuyển
+  const canReassign = !["RETURNED", "SUBMITTED"].includes(t.st);
   return `<section class="pn" style="margin-top:18px" aria-label="Điều hành nhiệm vụ">
-    <h2><span>Điều hành: chuyển việc / hủy việc</span></h2>
-    <form class="fm" data-form="reassign-task" data-id="${t.id}">
+    <h2><span>Điều hành: ${canReassign ? "chuyển việc / " : ""}hủy việc</span></h2>
+    ${canReassign ? `<form class="fm" data-form="reassign-task" data-id="${t.id}">
       <div class="fm-grid-3">
         <label class="fm-col">
           <span>Chuyển cho</span>
@@ -241,7 +243,7 @@ export function renderTaskLeaderActions(t) {
         </label>
       </div>
       <div class="btn-row-wrap"><button type="submit" class="btn p" ${store.docBusy ? "disabled" : ""}>Chuyển việc</button></div>
-    </form>
+    </form>` : ""}
     <form class="fm" data-form="cancel-task" data-id="${t.id}" style="border-top:1px solid var(--ln-soft)">
       <label class="fm-col">
         <span>Lý do hủy việc *</span>

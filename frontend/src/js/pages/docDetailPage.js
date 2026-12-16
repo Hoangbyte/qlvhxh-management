@@ -201,6 +201,15 @@ export function renderDocDetailPage() {
 
     ${store.error ? `<div class="err" role="alert">${esc(store.error)}</div>` : ""}
 
+    ${
+      !isIn
+        ? `<div class="btn-row-wrap">
+            <button type="button" class="btn" data-action="open-drafting" data-id="${doc.document_id}">
+              Nội dung theo mẫu NĐ 30 (soạn, kiểm tra thể thức, xuất .docx)</button>
+          </div>`
+        : ""
+    }
+
     <dl class="kv">
       <dt>Chiều văn bản</dt>
       <dd>${isIn ? "Văn bản đến" : "Văn bản đi"}</dd>

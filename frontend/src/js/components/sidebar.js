@@ -13,6 +13,7 @@ export function renderSidebar() {
   const waitingCount = Number(store.waitingTotal || 0);
   const canAppr = canApproveDocuments();
   const canBriefing = hasPermission("F21_BRIEFING_REPORT", ["X", "S"]);
+  const canAdmin = hasPermission("F26_ACCOUNT_ADMIN", "X") || hasPermission("F25_AUDIT_LOG", "X");
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
@@ -42,10 +43,15 @@ export function renderSidebar() {
     ${navItem("incoming", "Văn bản đến")}
     ${navItem("registry", "Sổ và tra cứu văn bản")}
     ${navItem("outgoing", "Văn bản đi và soạn thảo")}
+    ${navItem("drafting", "Soạn thảo theo mẫu NĐ 30")}
 
     <div class="grp">Điều hành</div>
     ${navItem("tracking", "Theo dõi nhiệm vụ")}
     ${canBriefing ? navItem("briefing", "Tổng hợp giao ban") : ""}
     ${navItem("meetings", "Lịch họp lãnh đạo")}
+
+    <div class="grp">Hệ thống</div>
+    ${canAdmin ? navItem("admin", "Quản trị hệ thống") : ""}
+    ${navItem("account", "Tài khoản của tôi", store.user?.must_change_password ? '<span class="bd">!</span>' : "")}
   </aside>`;
 }
