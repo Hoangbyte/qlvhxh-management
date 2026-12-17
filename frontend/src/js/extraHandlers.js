@@ -18,6 +18,8 @@ import {
   fetchAuditLogs,
   fetchDemoInfo,
   fetchDraftDocument,
+  fetchDocumentSends,
+  sendDocumentDown,
   fetchMyQueue,
   fetchTaskLifecycle,
   fetchTemplates,
@@ -33,7 +35,7 @@ import { hasPermission } from "./state/store.js";
 import { toast } from "./utils/dom.js";
 
 export function createExtraHandlers(ctx) {
-  const { renderApp, navigate, openDetail, runDocAction, refreshSession, forceLogout } = ctx;
+  const { renderApp, navigate, openDetail, runDocAction, refreshSession, forceLogout, ensureAssignees } = ctx;
 
   /* ------------------------------- Tải dữ liệu ------------------------------- */
   async function loadTaskLifecycle(id) {
@@ -124,6 +126,8 @@ export function createExtraHandlers(ctx) {
         d.code = doc.template_code;
         d.content = doc.content;
         d.readOnly = !doc.can_edit;
+        const [sends] = await Promise.all([fetchDocumentSends(doc.document_id).catch(() => []), ensureAssignees()]);
+        d.sends = sends;
       } else if (!d.code || d.docId) {
         d.docId = null;
         d.doc = null;
@@ -385,6 +389,32 @@ export function createExtraHandlers(ctx) {
         }, (r) => `Đã tạo tài khoản ${r?.username || ""}`);
         return true;
       }
+      case "doc-send": {
+        const fd = new FormData(form);
+        const toUserIds = fd.getAll("to_user_ids").map(Number);
+        const purpose = fd.get("purpose") || "HANDLE";
+        if (!toUserIds.length) {
+          store.error = "Chọn ít nhất 1 người nhận.";
+          renderApp();
+          return true;
+        }
+        if (purpose !== "INFO" && !v.due_date) {
+          store.error = "Xử lý / giao việc phải có hạn.";
+          renderApp();
+          return true;
+        }
+        const label = { INFO: "để biết", HANDLE: "xử lý", TASK: "giao việc" }[purpose];
+        void runDocAction(async () => {
+          const r = await sendDocumentDown(id, {
+            to_user_ids: toUserIds, purpose, instruction: v.instruction || undefined,
+            due_date: purpose === "INFO" ? undefined : v.due_date, task_title: v.task_title || undefined,
+          });
+          if (store.view === "drafting") store.drafting.sends = r.sends;
+          else store.docSends = r.sends;
+          return r;
+        }, (r) => `Đã gửi ${label} cho ${r?.sent?.map((x) => x.to_name).join(", ") || ""}`);
+        return true;
+      }
       case "admin-audit-filter":
         store.admin.audit.filters = Object.fromEntries(Object.entries(v).filter(([, x]) => String(x).trim() !== ""));
         store.admin.audit.page = 1;
@@ -400,7 +430,9 @@ export function createExtraHandlers(ctx) {
           d.check = r.check;
           d.dirty = false;
           d.readOnly = !r.can_edit;
+          d.sends = [];
           store.params = { id: r.document_id };
+          await ensureAssignees();
           return r;
         }, (r) => `Đã lưu dự thảo văn bản đi #${r?.document_id}${r?.check && !r.check.summary.passed ? ` (còn ${r.check.summary.errors} lỗi thể thức)` : ""}`);
         return true;

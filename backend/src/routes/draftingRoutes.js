@@ -82,6 +82,34 @@ router.put("/documents/:id", async (req, res, next) => {
   }
 });
 
+// Gửi văn bản xuống cấp dưới. Body: to_user_ids[], purpose (INFO | HANDLE | TASK), instruction?, due_date?, task_title?
+// Dùng được cho văn bản đi (soạn ở đây) và văn bản đến (đã vào sổ).
+router.post("/documents/:id/send", async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const data = await draftingService.sendDown({
+      ...ctx(req),
+      documentId: req.params.id,
+      toUserIds: b.to_user_ids,
+      purpose: b.purpose,
+      instruction: b.instruction,
+      dueDate: b.due_date,
+      taskTitle: b.task_title,
+    });
+    return sendSuccess(res, data, 201);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/documents/:id/sends", async (req, res, next) => {
+  try {
+    return sendSuccess(res, { sends: await draftingService.listSends({ ...ctx(req), documentId: req.params.id }) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get("/documents/:id/export", async (req, res, next) => {
   try {
     return sendDocx(res, await draftingService.exportSavedDocx({ ...ctx(req), documentId: req.params.id }));

@@ -52,6 +52,8 @@ export const fetchTemplates = () => get("/api/drafting/templates").then((d) => d
 export const checkDraftFormat = (templateCode, content) => post("/api/drafting/check", { template_code: templateCode, content });
 export const createDraftDocument = (body) => post("/api/drafting/documents", body);
 export const fetchDraftDocument = (id) => get(`/api/drafting/documents/${Number(id)}`);
+export const sendDocumentDown = (id, body) => post(`/api/drafting/documents/${Number(id)}/send`, body);
+export const fetchDocumentSends = (id) => get(`/api/drafting/documents/${Number(id)}/sends`).then((d) => d.sends || []);
 export const saveDraftDocument = (id, templateCode, content) =>
   post(`/api/drafting/documents/${Number(id)}`, { template_code: templateCode, content }, "PUT");
 

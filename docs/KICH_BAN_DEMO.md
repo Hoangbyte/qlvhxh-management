@@ -52,6 +52,7 @@ Trước khi demo: `tp.vhxh` → **Quản trị hệ thống** → tab **Dữ li
 27. `tp.vhxh` → **Quản trị hệ thống** → **+ Tạo tài khoản** → mật khẩu tạm hiện một lần → đăng nhập tài khoản mới: bị giữ ở **Tài khoản của tôi** tới khi đổi mật khẩu.
 28. Tab **Nhật ký thao tác**: lọc hành động "Đánh giá kết quả" / "Tạo tài khoản".
 29. `cv.yte` → **Soạn thảo theo mẫu NĐ 30** → chọn **Kế hoạch** → gõ số `5`, ngày `ngày 5 tháng 1` → **Kiểm tra thể thức** báo lỗi thiếu số 0 → bấm **Sửa thành...** → "Đạt thể thức" → **Xuất .docx** (mở bằng Word) → **Lưu thành dự thảo văn bản đi** → trình ký như luồng Sprint 2.
+30. `pct.vhxh` → **Soạn thảo theo mẫu NĐ 30** → **Thông báo** kết luận → Lưu → khối **4. Gửi xuống cấp dưới**: TP "Xử lý / triển khai" (hạn 5 ngày), CV Y tế "Để biết" → `tp.vhxh` thấy văn bản ở **Hồ sơ chờ xử lý**.
 
 ## Câu hỏi thường gặp khi demo
 

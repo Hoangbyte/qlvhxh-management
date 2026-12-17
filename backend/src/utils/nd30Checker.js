@@ -115,6 +115,11 @@ function ruleDiaDanhNgay(c) {
       'Địa danh, ngày tháng phải có dạng "<Địa danh>, ngày 05 tháng 01 năm 2027".')];
   }
   const [, place, d, mo, y] = m;
+  if (/\d/.test(place)) {
+    out.push(issue("DIA_DANH_KHONG_CHU_SO", "dia_danh_ngay", "error",
+      'Phần trước "ngày" là địa danh (tên xã, phường nơi cơ quan đóng trụ sở), không ghi ngày tháng bằng số.',
+      `...${raw.slice(raw.indexOf(","))}`));
+  }
   if (place.split(/\s+/).some((w) => w && w[0] !== w[0].toUpperCase())) {
     out.push(issue("DIA_DANH_VIET_HOA", "dia_danh_ngay", "error", "Địa danh viết hoa chữ cái đầu của mỗi âm tiết."));
   }
@@ -218,7 +223,9 @@ function ruleNguoiKy(c) {
     out.push(issue("KY_THAY_LA_CAP_PHO", "chuc_vu", "error", '"KT." (ký thay) thì chức vụ dòng dưới là cấp phó (VD: PHÓ TRƯỞNG PHÒNG).'));
   }
   if (!qh && /^PHÓ\s/.test(cv)) {
-    out.push(issue("CAP_PHO_KY_THAY", "quyen_han", "warning", 'Cấp phó ký văn bản của cơ quan thì ghi "KT. TRƯỞNG PHÒNG" phía trên chức vụ.'));
+    const head = cv.replace(/^PHÓ\s+/, "");
+    out.push(issue("CAP_PHO_KY_THAY", "quyen_han", "warning",
+      `Cấp phó ký thay người đứng đầu thì chọn quyền hạn "KT." và ghi "KT. ${head}" phía trên chức vụ "${cv}".`));
   }
   if (name && HOC_HAM.test(name)) {
     out.push(issue("HO_TEN_KHONG_HOC_HAM", "nguoi_ky", "warning", "Họ tên người ký văn bản hành chính không ghi học hàm, học vị.", name.replace(HOC_HAM, "")));
@@ -264,7 +271,7 @@ const RULE_CODES = [
   "TRUONG_BAT_BUOC", "CON_CHO_TRONG", "CO_QUAN_IN_HOA", "CO_QUAN_CHU_QUAN_IN_HOA", "CO_QUAN_KHONG_VIET_TAT",
   "SO_KY_HIEU_DINH_DANG", "SO_CHU_SO_A_RAP", "SO_THEM_SO_0", "KY_HIEU_KHONG_CACH", "KY_HIEU_KHOP_TEN_LOAI",
   "KY_HIEU_CO_CO_QUAN", "CONG_VAN_KHONG_TEN_LOAI", "KY_HIEU_IN_HOA", "DIA_DANH_NGAY_DINH_DANG", "DIA_DANH_VIET_HOA",
-  "NGAY_THANG_CHU_SO", "NGAY_THANG_HOP_LE", "NGAY_THANG_THEM_SO_0", "THANG_KHONG_THEM_0", "CONG_VAN_V_V",
+  "NGAY_THANG_CHU_SO", "NGAY_THANG_HOP_LE", "DIA_DANH_KHONG_CHU_SO", "NGAY_THANG_THEM_SO_0", "THANG_KHONG_THEM_0", "CONG_VAN_V_V",
   "TRICH_YEU_KHONG_DAU_CUOI", "TRICH_YEU_NGAN_GON", "KINH_GUI_CO", "CAN_CU_CO", "CAN_CU_MO_DAU",
   "CAN_CU_CHAM_PHAY_CUOI_DONG", "CAN_CU_DONG_CUOI_DAU_CHAM", "QUYET_DINH_CO_DIEU_1", "DIEU_SO_THU_TU_LIEN_TUC",
   "DIEU_VIET_HOA", "QUYEN_HAN_KY", "QUYEN_HAN_CO_CHUC_VU", "QUYEN_HAN_IN_HOA", "CHUC_VU_IN_HOA", "KY_THAY_LA_CAP_PHO", "CAP_PHO_KY_THAY", "HO_TEN_KHONG_HOC_HAM",

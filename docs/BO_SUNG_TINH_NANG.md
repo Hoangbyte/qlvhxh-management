@@ -68,7 +68,7 @@ Thêm chức năng **F26_ACCOUNT_ADMIN** vào ma trận quyền. TP có quyền 
 
 - Có **7 mẫu** trùng danh mục loại văn bản: Công văn, Quyết định, Thông báo, Báo cáo, Kế hoạch, Tờ trình, Giấy mời. Mỗi mẫu có mô tả "dùng khi nào".
 - Cán bộ điền từng thành phần thể thức: cơ quan chủ quản / ban hành, số ký hiệu, địa danh ngày tháng, trích yếu, kính gửi, căn cứ, nội dung, quyền hạn ký, chức vụ, người ký, nơi nhận. Bên cạnh có **khung xem trước khổ A4**.
-- **Kiểm tra thể thức bằng 44 quy tắc**, không dùng AI. Mỗi lỗi có mã riêng, ví dụ:
+- **Kiểm tra thể thức bằng 45 quy tắc**, không dùng AI. Mỗi lỗi có mã riêng, ví dụ:
   - `SO_THEM_SO_0`: số nhỏ hơn 10 phải thêm 0 phía trước.
   - `NGAY_THANG_THEM_SO_0`: ngày nhỏ hơn 10 và tháng 1, 2 phải thêm 0 phía trước.
   - `KY_HIEU_KHOP_TEN_LOAI`: chữ viết tắt trong ký hiệu phải khớp tên loại văn bản.
@@ -83,6 +83,19 @@ Thêm chức năng **F26_ACCOUNT_ADMIN** vào ma trận quyền. TP có quyền 
   - Chỉ người soạn sửa được, và chỉ khi văn bản ở trạng thái Dự thảo hoặc Bị trả lại.
   - Văn bản đã cấp số thì bản xuất ra tự điền số, ký hiệu thật.
   - Trang chi tiết văn bản đi có nút mở nội dung soạn theo mẫu.
+
+### 2.3b Gửi văn bản xuống cấp dưới
+
+Lãnh đạo soạn xong (hoặc mở một văn bản đến đã vào sổ) có khối **Gửi xuống cấp dưới**. Thủ tục là `sp_send_document_down`, API `POST /api/drafting/documents/:id/send`.
+
+- Người nhận phải là cán bộ cấp dưới đang hoạt động, gửi được nhiều người một lúc. PTP chỉ gửi văn bản thuộc mảng mình phụ trách.
+- Có 3 mục đích:
+  - **Để biết**: người nhận được thông báo và xem được văn bản.
+  - **Xử lý / triển khai**: có hạn và ý kiến chỉ đạo; văn bản vào "Hồ sơ chờ xử lý" của người nhận, họ dùng nút Bắt đầu / Hoàn thành xử lý; xử lý xong thì người gửi được báo.
+  - **Giao việc**: tạo nhiệm vụ gắn văn bản, đi theo vòng đời ở mục 2.1.
+- Người được gửi xem được văn bản kể cả dự thảo chưa phát hành, vì `fn_visible_documents` đã được ghi đè.
+- Bổ sung quyền **F13 soạn dự thảo cho PCT**, để Phó Chủ tịch soạn thông báo / kết luận rồi gửi xuống.
+- Khối này cũng thay cho nút "chỉ đạo văn bản đến" mà trước đây giao diện còn thiếu.
 
 ### 2.4 Khôi phục dữ liệu mẫu
 
@@ -103,7 +116,7 @@ Thứ tự chạy với CSDL mới: … 13, 14, **16**, **18**, **17**. Với CS
 | `16_bo_sung_tinh_nang.sql` | Cột mới của `tasks`, `task_updates`, `users`. Bảng `task_results`, `document_drafts`. Ràng buộc trạng thái. Hành động nhật ký mới. Chức năng F26. Tham số. Các thủ tục ở mục 2. |
 | `17_bo_sung_app_permissions.sql` | Cấp quyền cho tài khoản backend và tự kiểm tra quyền hiệu lực |
 | `18_demo_snapshot.sql` | Bản chụp dữ liệu mẫu và thủ tục khôi phục |
-| `19_tests_bo_sung_disposable_only.sql` | 19 ca kiểm thử SQL |
+| `19_tests_bo_sung_disposable_only.sql` | 21 ca kiểm thử SQL |
 
 Danh sách API: `docs/API_CONVENTION.md` mục 9.
 
@@ -114,10 +127,10 @@ Chạy trên SQL Server 2022 với CSDL dựng mới theo README. Backend dùng 
 | Bộ | Kết quả |
 |---|---|
 | SQL cũ 04, 06, 09, 11, 15 | 26 + 33 + 11 + 2 + 20 = **92 PASS**, 0 FAIL |
-| SQL mới `19_tests_bo_sung_disposable_only.sql` | **19 / 19 PASS** |
+| SQL mới `19_tests_bo_sung_disposable_only.sql` | **21 / 21 PASS** |
 | `npm test` (không cần CSDL) | **101 / 101**: 79 ca cũ + 22 ca mới (`bo-sung-unit.test.js`: quy tắc thể thức, xuất .docx, mật khẩu tạm, quy tắc mật khẩu, kiểm tra đầu vào) |
-| API thật `LIVE_API=1 LIVE_WRITE=1 LIVE_LOCK_TEST=1 node --test --test-concurrency=1` | **184 đạt, 0 lỗi, 2 bỏ qua có chủ đích** (gồm 14 ca mới ở `live-api-bo-sung.test.js`) |
-| Giao diện, trình duyệt thật (Playwright) | **15 / 15**, không có lỗi JavaScript. Ảnh ở `docs/test-evidence/bo-sung-ui/` |
+| API thật `LIVE_API=1 LIVE_WRITE=1 LIVE_LOCK_TEST=1 node --test --test-concurrency=1` | **185 đạt, 0 lỗi, 2 bỏ qua có chủ đích** (gồm 15 ca mới ở `live-api-bo-sung.test.js`) |
+| Giao diện, trình duyệt thật (Playwright) | **17 / 17**, không có lỗi JavaScript. Ảnh ở `docs/test-evidence/bo-sung-ui/` |
 | `npm run build` frontend | đạt |
 
 Thay đổi hành vi có chủ đích: ca TC20 của `04_demo_queries_and_tests.sql` được sửa. Trước đây ca này chỉ báo "Hoàn thành". Bây giờ phải thêm bước người giao đánh giá Đạt thì việc mới hết bị tính là quá hạn.

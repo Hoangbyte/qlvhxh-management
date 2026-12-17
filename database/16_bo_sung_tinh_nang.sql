@@ -20,9 +20,11 @@ GO
      B2  Người dùng tự đổi mật khẩu; mật khẩu tạm bắt buộc đổi, có hạn dùng
      B3  Tra cứu nhật ký thao tác (sp_search_audit_logs)
    PHẦN C. SOẠN THẢO THEO NĐ 30/2020: bảng document_drafts lưu nội dung có cấu trúc
+   PHẦN D. GỬI VĂN BẢN XUỐNG CẤP DƯỚI: sp_send_document_down (để biết / xử lý / giao việc),
+           sp_list_document_sends; PCT được soạn dự thảo; fn_visible_documents (ghi đè file 08)
 
    Lưu ý: file này ghi đè sp_update_task_progress, sp_request_extension, sp_assign_task (file 02)
-   và sp_reassign_task (file 13). Nếu chạy lại file 02 hoặc 13 thì phải chạy lại file này.
+   và sp_reassign_task (file 13), fn_visible_documents (file 08). Chạy lại 02, 08 hoặc 13 thì phải chạy lại file này.
    Sau file này chạy 17_bo_sung_app_permissions.sql.
    ===================================================================== */
 SET NOCOUNT ON;
@@ -1200,13 +1202,240 @@ BEGIN
 END;
 GO
 
+/* =====================================================================
+   PHẦN D. GỬI VĂN BẢN XUỐNG CẤP DƯỚI (để biết / xử lý / giao việc)
+   - Lãnh đạo (PCT, TP, PTP) soạn xong (hoặc nhận văn bản đến) chọn người nhận cấp dưới và mục đích.
+   - PCT được soạn dự thảo (bổ sung quyền F13 S), để soạn thông báo / kết luận rồi gửi xuống.
+   - Người được gửi xem được văn bản kể cả khi văn bản đi chưa phát hành (sửa fn_visible_documents của file 08).
+   ===================================================================== */
+IF NOT EXISTS (SELECT 1 FROM dbo.role_permissions rp JOIN dbo.roles r ON r.role_id = rp.role_id
+               JOIN dbo.app_functions f ON f.function_id = rp.function_id
+               WHERE r.code = 'PCT' AND f.code = 'F13_DRAFT_CREATE' AND rp.action = 'S')
+    INSERT INTO dbo.role_permissions (role_id, function_id, action, scope, requires_delegation, note)
+    SELECT r.role_id, f.function_id, 'S', 'ALL', 0, N'Bổ sung: PCT soạn thông báo, kết luận để gửi xuống cấp dưới'
+    FROM dbo.roles r CROSS JOIN dbo.app_functions f WHERE r.code = 'PCT' AND f.code = 'F13_DRAFT_CREATE';
+GO
+
+-- Văn bản người dùng được thấy: như file 08, thêm: văn bản đi CHƯA phát hành vẫn hiện với người được gửi
+-- (lượt xử lý / để biết) hoặc được giao việc kèm văn bản đó.
+CREATE OR ALTER FUNCTION dbo.fn_visible_documents (@user_id INT, @role_id INT)
+RETURNS TABLE
+AS
+RETURN
+    SELECT d.document_id,
+           CAST(CASE
+                    WHEN d.security_level = 'NORMAL' THEN 1
+                    WHEN c.role_code IN ('PCT','TP') THEN 1
+                    WHEN rel.full_basis = 1 THEN 1
+                    WHEN c.role_code = 'PTP' AND dl.can_conf = 1 THEN 1
+                    ELSE 0
+                END AS BIT) AS can_download,
+           ISNULL(rel.is_related, 0) AS is_related
+    FROM dbo.documents d
+    CROSS JOIN dbo.fn_user_context(@user_id, @role_id) c
+    CROSS JOIN (SELECT MAX(CAST(can_view_confidential AS INT)) AS can_conf
+                FROM dbo.fn_active_delegations(@user_id, SYSDATETIME())) dl
+    OUTER APPLY (
+        SELECT 1 AS is_related,
+               CASE WHEN d.created_by = @user_id
+                      OR EXISTS (SELECT 1 FROM dbo.document_access_grants g
+                                 WHERE g.document_id = d.document_id AND g.user_id = @user_id AND g.can_download = 1
+                                   AND (g.expires_at IS NULL OR g.expires_at > SYSDATETIME()))
+                      OR EXISTS (SELECT 1 FROM dbo.document_handlings h
+                                 WHERE h.document_id = d.document_id AND h.to_user_id = @user_id AND h.status <> 'RECALLED')
+                      OR EXISTS (SELECT 1 FROM dbo.approval_requests a
+                                 WHERE a.document_id = d.document_id AND a.approver_id = @user_id)
+                      OR EXISTS (SELECT 1 FROM dbo.tasks t
+                                 WHERE t.document_id = d.document_id AND t.assignee_id = @user_id)
+                      OR EXISTS (SELECT 1 FROM dbo.document_recipients r
+                                 WHERE r.document_id = d.document_id AND r.user_id = @user_id)
+                    THEN 1 ELSE 0 END AS full_basis
+        WHERE d.created_by = @user_id
+           OR EXISTS (SELECT 1 FROM dbo.document_access_grants g
+                      WHERE g.document_id = d.document_id AND g.user_id = @user_id
+                        AND (g.expires_at IS NULL OR g.expires_at > SYSDATETIME()))
+           OR EXISTS (SELECT 1 FROM dbo.document_handlings h
+                      WHERE h.document_id = d.document_id AND h.to_user_id = @user_id AND h.status <> 'RECALLED')
+           OR EXISTS (SELECT 1 FROM dbo.approval_requests a
+                      WHERE a.document_id = d.document_id AND a.approver_id = @user_id)
+           OR EXISTS (SELECT 1 FROM dbo.tasks t
+                      WHERE t.document_id = d.document_id AND t.assignee_id = @user_id)
+           OR EXISTS (SELECT 1 FROM dbo.document_recipients r
+                      WHERE r.document_id = d.document_id AND r.user_id = @user_id)
+    ) rel
+    WHERE
+        (d.direction <> 'OUT' OR d.status = 'ISSUED'
+             OR d.created_by = @user_id
+             OR c.role_code = 'CV_NV'
+             OR EXISTS (
+                 SELECT 1 FROM dbo.approval_requests pending
+                 WHERE pending.document_id = d.document_id AND pending.status = 'PENDING'
+                   AND (pending.approver_id = @user_id OR EXISTS (
+                       SELECT 1 FROM dbo.fn_active_delegations(@user_id, SYSDATETIME()) delegation
+                       WHERE delegation.from_user_id = pending.approver_id AND delegation.can_sign = 1)))
+             -- bổ sung: được gửi xuống / được giao việc kèm văn bản
+             OR EXISTS (SELECT 1 FROM dbo.document_handlings h2
+                        WHERE h2.document_id = d.document_id AND h2.to_user_id = @user_id AND h2.status <> 'RECALLED')
+             OR EXISTS (SELECT 1 FROM dbo.tasks t2
+                        WHERE t2.document_id = d.document_id AND t2.assignee_id = @user_id))
+        AND (
+            (d.security_level = 'NORMAL'
+                AND (c.role_level = 'LEADER' OR c.role_code = 'CV_NV'
+                     OR d.field_id = c.field_id OR rel.is_related = 1))
+            OR
+            (d.security_level <> 'NORMAL'
+                AND (c.role_code IN ('PCT','TP') OR rel.is_related = 1
+                     OR (c.role_code = 'PTP' AND dl.can_conf = 1)))
+        );
+GO
+
+-- Gửi văn bản xuống nhiều người cấp dưới. @purpose: INFO (để biết) | HANDLE (xử lý) | TASK (giao việc).
+-- Trả về 1 dòng cho mỗi người nhận (handling_id hoặc task_id).
+CREATE OR ALTER PROCEDURE dbo.sp_send_document_down
+    @user_id       INT,
+    @role_id       INT,
+    @document_id   INT,
+    @to_user_ids   VARCHAR(400),
+    @purpose       VARCHAR(10),
+    @instruction   NVARCHAR(1000) = NULL,
+    @due_date      DATE = NULL,
+    @task_title    NVARCHAR(300) = NULL,
+    @ip_address    VARCHAR(45) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @role_code VARCHAR(20), @my_rank TINYINT, @today DATE = CAST(SYSDATETIME() AS DATE);
+    DECLARE @dir CHAR(3), @status VARCHAR(20), @field INT, @summary NVARCHAR(500), @symbol NVARCHAR(60), @sec VARCHAR(12);
+    DECLARE @to TABLE (user_id INT PRIMARY KEY);
+    DECLARE @out TABLE (to_user_id INT, handling_id INT NULL, task_id INT NULL);
+    SELECT @role_code = role_code, @my_rank = rank_no FROM dbo.fn_user_context(@user_id, @role_id);
+    SELECT @dir = direction, @status = status, @field = field_id, @summary = summary, @symbol = symbol, @sec = security_level
+    FROM dbo.documents WHERE document_id = @document_id;
+    SET @purpose = UPPER(LTRIM(RTRIM(@purpose)));
+    SET @instruction = NULLIF(LTRIM(RTRIM(@instruction)), N'');
+    SET @task_title = NULLIF(LTRIM(RTRIM(@task_title)), N'');
+
+    IF @dir IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.fn_visible_documents(@user_id, @role_id) WHERE document_id = @document_id)
+        THROW 50404, N'Không tìm thấy văn bản.', 1;
+    IF @purpose NOT IN ('INFO','HANDLE','TASK')
+        THROW 50400, N'Mục đích gửi không hợp lệ (Để biết, Xử lý, Giao việc).', 1;
+    IF @purpose = 'TASK' AND dbo.fn_has_permission(@user_id, @role_id, 'F17_TASK_ASSIGN', 'G') = 0
+        THROW 50403, N'Vai trò hiện tại không được giao việc.', 1;
+    IF @purpose <> 'TASK' AND dbo.fn_has_permission(@user_id, @role_id, 'F12_DIRECT_DOCUMENT', 'G') = 0
+        THROW 50403, N'Vai trò hiện tại không được chuyển văn bản xuống cấp dưới.', 1;
+    IF @role_code = 'PTP' AND NOT EXISTS (SELECT 1 FROM dbo.leader_fields WHERE user_id = @user_id AND field_id = @field)
+        THROW 50403, N'Phó Trưởng phòng chỉ gửi văn bản thuộc mảng phụ trách.', 1;
+    IF @dir = 'IN' AND @status = 'RECEIVED'
+        THROW 50409, N'Văn bản đến chưa vào sổ, chưa gửi xử lý được.', 1;
+    IF @status IN ('COMPLETED','CANCELLED')
+        THROW 50409, N'Văn bản đã hoàn thành hoặc đã hủy.', 1;
+    IF @purpose IN ('HANDLE','TASK') AND (@due_date IS NULL OR @due_date < @today)
+        THROW 50400, N'Xử lý / giao việc phải có hạn từ hôm nay trở đi.', 1;
+
+    INSERT INTO @to (user_id)
+    SELECT DISTINCT TRY_CAST(LTRIM(RTRIM(value)) AS INT) FROM STRING_SPLIT(@to_user_ids, ',')
+    WHERE LTRIM(RTRIM(value)) <> '' AND TRY_CAST(LTRIM(RTRIM(value)) AS INT) IS NOT NULL;
+    IF NOT EXISTS (SELECT 1 FROM @to) THROW 50400, N'Chọn ít nhất 1 người nhận.', 1;
+    IF EXISTS (SELECT 1 FROM @to x WHERE x.user_id = @user_id OR NOT EXISTS (
+                   SELECT 1 FROM dbo.user_roles ur JOIN dbo.roles r ON r.role_id = ur.role_id
+                   JOIN dbo.users u ON u.user_id = ur.user_id
+                   WHERE ur.user_id = x.user_id AND u.is_active = 1 AND r.rank_no > @my_rank))
+        THROW 50400, N'Chỉ gửi cho cán bộ cấp dưới đang hoạt động.', 1;
+
+    BEGIN TRY
+        BEGIN TRAN;
+        -- văn bản đến: lượt chỉ đạo đang chờ tôi coi như đã xử lý
+        IF @dir = 'IN'
+            UPDATE dbo.document_handlings SET status = 'DONE', done_at = SYSDATETIME()
+            WHERE document_id = @document_id AND to_user_id = @user_id AND status = 'PENDING' AND handling_type = 'DIRECTION';
+
+        DECLARE @rid INT, @hid INT, @tid INT;
+        DECLARE @title NVARCHAR(300) = LEFT(ISNULL(@task_title, CONCAT(N'Triển khai: ', @summary)), 300);
+        DECLARE @ntitle NVARCHAR(200) = CASE @purpose WHEN 'INFO' THEN N'Bạn nhận một văn bản để biết'
+                                                     ELSE N'Bạn được giao xử lý một văn bản' END;
+        DECLARE @msg NVARCHAR(1000) = LEFT(CONCAT(ISNULL(@symbol, N'Văn bản'), N' – ', @summary,
+                                       CASE WHEN @instruction IS NULL THEN N'' ELSE CONCAT(N' | ', @instruction) END), 1000);
+        DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT user_id FROM @to;
+        OPEN c; FETCH NEXT FROM c INTO @rid;
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            SET @hid = NULL; SET @tid = NULL;
+            IF @purpose = 'TASK'
+            BEGIN
+                DECLARE @desc NVARCHAR(MAX) = ISNULL(@instruction, @summary);
+                EXEC dbo.sp_assign_task @user_id = @user_id, @role_id = @role_id, @title = @title, @description = @desc,
+                     @field_id = @field, @assignee_id = @rid, @due_date = @due_date, @document_id = @document_id,
+                     @task_id = @tid OUTPUT;
+            END
+            ELSE
+            BEGIN
+                INSERT INTO dbo.document_handlings (document_id, from_user_id, to_user_id, handling_type, instruction, due_date)
+                VALUES (@document_id, @user_id, @rid, CASE WHEN @purpose = 'INFO' THEN 'INFO' ELSE 'MAIN' END, @instruction,
+                        CASE WHEN @purpose = 'HANDLE' THEN @due_date END);
+                SET @hid = SCOPE_IDENTITY();
+                EXEC dbo.sp_notify @rid, 'DOC_HANDLING', @ntitle, @msg, 'DOCUMENT', @document_id;
+            END;
+            IF @sec <> 'NORMAL' AND NOT EXISTS (SELECT 1 FROM dbo.document_access_grants WHERE document_id = @document_id AND user_id = @rid)
+                INSERT INTO dbo.document_access_grants (document_id, user_id, granted_by) VALUES (@document_id, @rid, @user_id);
+            INSERT INTO @out VALUES (@rid, @hid, @tid);
+            FETCH NEXT FROM c INTO @rid;
+        END;
+        CLOSE c; DEALLOCATE c;
+
+        IF @dir = 'IN' AND @purpose = 'HANDLE' AND @status IN ('REGISTERED','WAIT_DIRECTION')
+            UPDATE dbo.documents SET status = 'PROCESSING', due_date = ISNULL(@due_date, due_date),
+                   updated_by = @user_id, updated_at = SYSDATETIME()
+            WHERE document_id = @document_id;
+
+        DECLARE @detail NVARCHAR(MAX) = (SELECT 'SEND_DOWN' AS event, @purpose AS purpose, @to_user_ids AS to_user_ids
+                                         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);
+        EXEC dbo.sp_write_audit @user_id, @role_id, 'DIRECT', 'DOCUMENT', @document_id, @detail, @ip_address;
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH;
+    SELECT o.to_user_id, u.full_name AS to_name, o.handling_id, o.task_id FROM @out o JOIN dbo.users u ON u.user_id = o.to_user_id;
+END;
+GO
+
+-- Danh sách đã gửi của một văn bản (lượt xử lý / để biết / việc giao kèm), cho người xem được văn bản
+CREATE OR ALTER PROCEDURE dbo.sp_list_document_sends
+    @user_id      INT,
+    @role_id      INT,
+    @document_id  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM dbo.fn_visible_documents(@user_id, @role_id) WHERE document_id = @document_id)
+        THROW 50404, N'Không tìm thấy văn bản.', 1;
+    SELECT 'HANDLING' AS kind, h.handling_id AS ref_id, h.handling_type AS type, uf.full_name AS from_name,
+           ut.full_name AS to_name, h.instruction, h.due_date, h.status, h.started_at, h.done_at, h.result_note, h.created_at,
+           NULL AS task_code
+    FROM dbo.document_handlings h
+    JOIN dbo.users uf ON uf.user_id = h.from_user_id
+    JOIN dbo.users ut ON ut.user_id = h.to_user_id
+    WHERE h.document_id = @document_id AND h.handling_type IN ('MAIN','COORDINATE','INFO')
+    UNION ALL
+    SELECT 'TASK', t.task_id, 'TASK', uf.full_name, ut.full_name, t.description, t.due_date, t.status, t.accepted_at,
+           t.completed_at, t.result_note, t.created_at, t.task_code
+    FROM dbo.tasks t
+    JOIN dbo.users uf ON uf.user_id = t.assigned_by
+    JOIN dbo.users ut ON ut.user_id = t.assignee_id
+    WHERE t.document_id = @document_id
+    ORDER BY created_at DESC;
+END;
+GO
+
 -- Làm mới các hàm/thủ tục phụ thuộc fn_task_deadline / fn_visible_tasks
 DECLARE @mod sysname;
 DECLARE c CURSOR LOCAL FAST_FORWARD FOR
     SELECT DISTINCT QUOTENAME(OBJECT_SCHEMA_NAME(d.referencing_id)) + '.' + QUOTENAME(OBJECT_NAME(d.referencing_id))
     FROM sys.sql_expression_dependencies d
     JOIN sys.objects o ON o.object_id = d.referencing_id
-    WHERE d.referenced_id IN (OBJECT_ID('dbo.fn_task_deadline'), OBJECT_ID('dbo.fn_visible_tasks'))
+    WHERE d.referenced_id IN (OBJECT_ID('dbo.fn_task_deadline'), OBJECT_ID('dbo.fn_visible_tasks'), OBJECT_ID('dbo.fn_visible_documents'))
       AND o.type IN ('IF','TF','FN','V');
 OPEN c; FETCH NEXT FROM c INTO @mod;
 WHILE @@FETCH_STATUS = 0

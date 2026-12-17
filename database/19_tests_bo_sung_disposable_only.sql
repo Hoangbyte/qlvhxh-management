@@ -298,6 +298,43 @@ BEGIN CATCH PRINT CONCAT(N'   FAIL (', ERROR_NUMBER(), N') ', ERROR_MESSAGE()); 
 IF @@TRANCOUNT > 0 ROLLBACK;
 GO
 
+PRINT N'S01 – PCT soạn thông báo rồi gửi xuống: TP xử lý (vào Hồ sơ chờ), CV Y tế để biết (xem được dự thảo), giao việc CV GD';
+EXEC dbo.sp_reset_demo_data @user_id = 2, @role_id = 2, @quiet = 1;   -- làm sạch: về dữ liệu mẫu
+BEGIN TRY
+    DECLARE @doc INT, @ver INT, @due DATE = DATEADD(DAY, 5, CAST(SYSDATETIME() AS DATE));
+    EXEC dbo.sp_create_draft @user_id = 1, @role_id = 1, @doc_type_id = 3, @field_id = 2,
+         @summary = N'Kết luận cuộc họp triển khai y tế', @document_id = @doc OUTPUT, @version_id = @ver OUTPUT;
+    DECLARE @before_visible BIT = IIF(EXISTS (SELECT 1 FROM dbo.fn_visible_documents(5, 5) WHERE document_id = @doc), 1, 0);
+    DECLARE @r TABLE (to_user_id INT, to_name NVARCHAR(100), handling_id INT, task_id INT);
+    INSERT INTO @r EXEC dbo.sp_send_document_down 1, 1, @doc, '2', 'HANDLE', N'Triển khai trong tuần', @due;
+    INSERT INTO @r EXEC dbo.sp_send_document_down 1, 1, @doc, '5', 'INFO';
+    INSERT INTO @r EXEC dbo.sp_send_document_down 1, 1, @doc, '6', 'TASK', N'Tổng hợp số liệu trường học', @due;
+    DECLARE @msg NVARCHAR(400); SELECT @msg = CONCAT(N'   ', IIF(@before_visible = 0
+          AND EXISTS (SELECT 1 FROM dbo.fn_visible_documents(5, 5) WHERE document_id = @doc)
+          AND EXISTS (SELECT 1 FROM dbo.fn_waiting_documents(2, 2) WHERE document_id = @doc)
+          AND EXISTS (SELECT 1 FROM dbo.tasks WHERE document_id = @doc AND assignee_id = 6 AND assigned_by = 1)
+          AND EXISTS (SELECT 1 FROM dbo.notifications WHERE recipient_id = 5 AND title = N'Bạn nhận một văn bản để biết')
+          AND (SELECT COUNT(*) FROM @r) = 3, N'PASS', N'FAIL')); PRINT @msg;
+END TRY
+BEGIN CATCH PRINT CONCAT(N'   FAIL (', ERROR_NUMBER(), N') ', ERROR_MESSAGE()); END CATCH;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+
+PRINT N'S02 – Gửi lên cấp trên 50400; chuyên viên gửi 50403; xử lý không có hạn 50400; văn bản đến chưa vào sổ 50409';
+BEGIN TRY
+    DECLARE @b1 INT = 0, @b2 INT = 0, @b3 INT = 0, @b4 INT = 0, @in INT;
+    BEGIN TRY EXEC dbo.sp_send_document_down 2, 2, 1, '1', 'INFO'; END TRY BEGIN CATCH SET @b1 = ERROR_NUMBER(); END CATCH;
+    BEGIN TRY EXEC dbo.sp_send_document_down 5, 5, 1, '6', 'INFO'; END TRY BEGIN CATCH SET @b2 = ERROR_NUMBER(); END CATCH;
+    BEGIN TRY EXEC dbo.sp_send_document_down 2, 2, 1, '5', 'HANDLE'; END TRY BEGIN CATCH SET @b3 = ERROR_NUMBER(); END CATCH;
+    SELECT TOP (1) @in = document_id FROM dbo.documents WHERE direction = 'IN' AND status = 'RECEIVED';
+    IF @in IS NULL SET @b4 = 50409
+    ELSE BEGIN TRY EXEC dbo.sp_send_document_down 2, 2, @in, '5', 'INFO'; END TRY BEGIN CATCH SET @b4 = ERROR_NUMBER(); END CATCH;
+    PRINT CONCAT(N'   ', IIF(@b1 = 50400 AND @b2 = 50403 AND @b3 = 50400 AND @b4 = 50409, N'PASS', N'FAIL'),
+                 N' (', @b1, N', ', @b2, N', ', @b3, N', ', @b4, N')');
+END TRY
+BEGIN CATCH PRINT CONCAT(N'   FAIL (', ERROR_NUMBER(), N') ', ERROR_MESSAGE()); END CATCH;
+GO
+
 /* ------------------------- R. KHÔI PHỤC DỮ LIỆU MẪU (ghi thật) ------------------------- */
 PRINT N'R01 – CV khôi phục 50403; TP khôi phục -> dữ liệu về như bản chụp, tài khoản mới tạo biến mất, số tự tăng tiếp tục đúng';
 BEGIN TRY

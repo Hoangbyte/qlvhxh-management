@@ -12,6 +12,7 @@ import {
 } from "../config/constants.js";
 import { store } from "../state/store.js";
 import { formatDate, formatDbDateTime } from "../utils/date.js";
+import { renderSendDownPanel } from "./sendDownPanel.js";
 import { esc, pill } from "../utils/dom.js";
 import { canReceiveIncoming, securityPill } from "./incomingDocsPage.js";
 import { APPROVERS, canIssueOutgoing } from "./outgoingDocsPage.js";
@@ -258,6 +259,8 @@ export function renderDocDetailPage() {
     <h2><span>Luân chuyển xử lý</span></h2>
     ${renderHandlings(doc)}
   </section>
+
+  <div style="margin-top:18px">${renderSendDownPanel(doc.document_id, store.docSends, { direction: doc.direction, status: doc.status })}</div>
 
   ${
     doc.versions?.length

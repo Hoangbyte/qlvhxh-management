@@ -28,6 +28,7 @@ import { renderAccountPage, renderAdminPage } from "./pages/adminPage.js";
 import { renderDraftingPage } from "./pages/draftingPage.js";
 import { renderMyQueue } from "./pages/taskLifecyclePanel.js";
 import { createExtraHandlers } from "./extraHandlers.js";
+import { fetchDocumentSends } from "./services/extraService.js";
 import {
   askQuestion,
   assignTask,
@@ -96,7 +97,7 @@ import { applySession, canApproveExtensions, clearSession, isLeader, store } fro
 import { $, toast } from "./utils/dom.js";
 
 // Khối xử lý phần bổ sung (các hàm truyền vào đều là khai báo function nên dùng được trước khi định nghĩa)
-const extra = createExtraHandlers({ renderApp, navigate, openDetail, runDocAction, refreshSession, forceLogout });
+const extra = createExtraHandlers({ renderApp, navigate, openDetail, runDocAction, refreshSession, forceLogout, ensureAssignees });
 
 function renderApp() {
   const appEl = $("#app");
@@ -357,8 +358,15 @@ async function loadDocDetail(documentId) {
   store.docEditOpen = false;
   renderApp();
   try {
-    const detail = await fetchDocumentDetail(documentId);
-    if (reqId === store.docRequestId && sid === store.sessionId) store.docDetail = detail;
+    const [detail, sends] = await Promise.all([
+      fetchDocumentDetail(documentId),
+      fetchDocumentSends(documentId).catch(() => []),
+      ensureAssignees(),
+    ]);
+    if (reqId === store.docRequestId && sid === store.sessionId) {
+      store.docDetail = detail;
+      store.docSends = sends;
+    }
   } catch (error) {
     if (reqId === store.docRequestId && sid === store.sessionId) {
       store.docDetailError =

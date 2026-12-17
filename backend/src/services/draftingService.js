@@ -176,6 +176,57 @@ async function updateDraft({ userId, roleId, documentId, templateCode, content, 
   return { ...(await getDraft({ userId, roleId, documentId: id })), check: checkFormat(tpl.code, c) };
 }
 
+/* ---------------------- Gửi văn bản xuống cấp dưới ---------------------- */
+const SEND_PURPOSES = new Set(["INFO", "HANDLE", "TASK"]);
+
+/** Gửi văn bản (đi hoặc đến) cho cán bộ cấp dưới: để biết / xử lý / giao việc. */
+async function sendDown({ userId, roleId, documentId, toUserIds, purpose, instruction, dueDate, taskTitle, ipAddress }) {
+  const id = parsePositiveInt(documentId, "Mã văn bản");
+  const p = typeof purpose === "string" ? purpose.trim().toUpperCase() : "";
+  if (!SEND_PURPOSES.has(p)) {
+    throw new AppError(400, "BAD_REQUEST", "Mục đích gửi phải là INFO (để biết), HANDLE (xử lý) hoặc TASK (giao việc).", 50400);
+  }
+  const ids = (Array.isArray(toUserIds) ? toUserIds : String(toUserIds || "").split(","))
+    .map((x) => String(x).trim())
+    .filter(Boolean)
+    .map((x) => parsePositiveInt(x, "Người nhận"));
+  if (!ids.length) throw new AppError(400, "BAD_REQUEST", "Chọn ít nhất 1 người nhận.", 50400);
+  if (ids.length > 30) throw new AppError(400, "BAD_REQUEST", "Tối đa 30 người nhận mỗi lần gửi.", 50400);
+  const text = (v, max) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const due = typeof dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null;
+  if (dueDate && !due) throw new AppError(400, "BAD_REQUEST", "Hạn phải theo định dạng YYYY-MM-DD.", 50400);
+
+  const pool = await getPool();
+  const r = await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("document_id", sql.Int, id)
+    .input("to_user_ids", sql.VarChar(400), [...new Set(ids)].join(","))
+    .input("purpose", sql.VarChar(10), p)
+    .input("instruction", sql.NVarChar(1000), text(instruction, 1000))
+    .input("due_date", sql.Date, due)
+    .input("task_title", sql.NVarChar(300), text(taskTitle, 300))
+    .input("ip_address", sql.VarChar(45), ipAddress ? String(ipAddress).slice(0, 45) : null)
+    .execute("dbo.sp_send_document_down");
+  return { sent: r.recordset || [], sends: await listSends({ userId, roleId, documentId: id }) };
+}
+
+async function listSends({ userId, roleId, documentId }) {
+  const id = parsePositiveInt(documentId, "Mã văn bản");
+  const pool = await getPool();
+  const r = await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("document_id", sql.Int, id)
+    .execute("dbo.sp_list_document_sends");
+  return (r.recordset || []).map((x) => ({
+    ...x,
+    due_date: x.due_date instanceof Date ? x.due_date.toISOString().slice(0, 10) : x.due_date,
+  }));
+}
+
 /** Xuất .docx của dự thảo đã lưu; văn bản đã cấp số thì điền số, ký hiệu thật. */
 async function exportSavedDocx({ userId, roleId, documentId, ipAddress }) {
   const id = parsePositiveInt(documentId, "Mã văn bản");
@@ -199,5 +250,7 @@ module.exports = {
   createDraft,
   updateDraft,
   exportSavedDocx,
+  sendDown,
+  listSends,
   _internals: { fileNameFor },
 };

@@ -8,6 +8,7 @@
 import { hasPermission, store } from "../state/store.js";
 import { getLookupFields } from "../services/documentService.js";
 import { esc, pill } from "../utils/dom.js";
+import { renderSendDownPanel } from "./sendDownPanel.js";
 
 const QUOC_HIEU = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
 const TIEU_NGU = "Độc lập - Tự do - Hạnh phúc";
@@ -184,5 +185,7 @@ export function renderDraftingPage() {
         </section>
       </div>
     </div>` : '<div class="empty">Chọn một mẫu văn bản ở trên để bắt đầu soạn.</div>'}
+    ${d.docId ? `<div style="margin-top:18px">${renderSendDownPanel(d.docId, d.sends, { title: "4. Gửi xuống cấp dưới", direction: "OUT", status: d.doc?.status })}</div>`
+      : tpl && canSave ? '<p class="mu" style="margin-top:12px">Lưu thành dự thảo xong sẽ hiện bước <strong>4. Gửi xuống cấp dưới</strong> (để biết, xử lý hoặc giao việc).</p>' : ""}
   </div>`;
 }

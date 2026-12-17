@@ -375,6 +375,7 @@ Chi tiết và ví dụ: `docs/BO_SUNG_TINH_NANG.md` mục 3. Tất cả cần `
 | `GET /api/admin/audit-logs?from_date&to_date&action&entity_type&entity_id&keyword&page` | Nhật ký thao tác | PCT, TP |
 | `GET /api/admin/demo-data`, `POST /api/admin/demo-data/reset` | Khôi phục dữ liệu mẫu (DEMO_MODE = 1) | TP |
 | `GET /api/drafting/templates`, `POST /api/drafting/check`, `POST /api/drafting/export` | Mẫu, kiểm tra thể thức, xuất .docx | Mọi người |
-| `POST /api/drafting/documents`, `GET/PUT /api/drafting/documents/:id`, `GET .../export` | Lưu / sửa / xuất dự thảo văn bản đi | Người soạn (F13) |
+| `POST /api/drafting/documents`, `GET/PUT /api/drafting/documents/:id`, `GET .../export` | Lưu / sửa / xuất dự thảo văn bản đi | Người soạn (F13, gồm cả PCT) |
+| `POST /api/drafting/documents/:id/send` `{to_user_ids[], purpose: INFO\|HANDLE\|TASK, instruction?, due_date?, task_title?}`, `GET .../sends` | Gửi văn bản (đi hoặc đến) xuống cấp dưới: để biết / xử lý / giao việc | PCT, TP, PTP (mảng phụ trách) |
 
 Đăng nhập bằng mật khẩu tạm: mọi API ngoài `/api/auth/*` trả `403 PASSWORD_CHANGE_REQUIRED` cho tới khi đổi mật khẩu.

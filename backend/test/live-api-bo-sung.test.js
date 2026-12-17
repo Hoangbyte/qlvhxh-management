@@ -251,6 +251,38 @@ describe("Bổ sung – API thật", { skip }, () => {
     });
   });
 
+  describe("Gửi văn bản xuống cấp dưới", () => {
+    it("PCT soạn thông báo -> gửi TP xử lý, CV Y tế để biết, CV GD giao việc; người nhận xem được dự thảo", async () => {
+      const content = {
+        co_quan_chu_quan: "ỦY BAN NHÂN DÂN XÃ AN HÒA", co_quan_ban_hanh: "PHÒNG VĂN HÓA - XÃ HỘI", so_ky_hieu: "Số:    /TB-VHXH",
+        dia_danh_ngay: "An Hòa, ngày 05 tháng 01 năm 2027", trich_yeu: "Kết luận cuộc họp triển khai y tế học đường",
+        noi_dung: "1. Giao Trưởng phòng chủ trì.", chuc_vu: "PHÓ CHỦ TỊCH", nguoi_ky: "Nguyễn Văn An", noi_nhan: ["- Như trên;", "- Lưu: VT, VHXH."],
+      };
+      const c = await api("/api/drafting/documents", { token: t["pct.vhxh"], method: "POST", body: { template_code: "TB", content, field_id: 2 } });
+      assert.equal(c.status, 201, JSON.stringify(c.json));
+      const id = c.json.data.document_id;
+      assert.equal((await api(`/api/drafting/documents/${id}`, { token: t["cv.yte"] })).status, 404, "chưa gửi thì CV chưa xem được dự thảo");
+      const due = isoPlusDays(5);
+      const h = await api(`/api/drafting/documents/${id}/send`, { token: t["pct.vhxh"], method: "POST",
+        body: { to_user_ids: [2], purpose: "HANDLE", instruction: "Triển khai trong tuần", due_date: due } });
+      assert.equal(h.status, 201, JSON.stringify(h.json));
+      await api(`/api/drafting/documents/${id}/send`, { token: t["pct.vhxh"], method: "POST", body: { to_user_ids: [5], purpose: "INFO" } });
+      const tk = await api(`/api/drafting/documents/${id}/send`, { token: t["pct.vhxh"], method: "POST",
+        body: { to_user_ids: [6], purpose: "TASK", due_date: due, task_title: "Rà soát y tế học đường" } });
+      assert.ok(tk.json.data.sent[0].task_id);
+      assert.equal(tk.json.data.sends.length, 3);
+      assert.equal((await api(`/api/drafting/documents/${id}`, { token: t["cv.yte"] })).status, 200);
+      const waiting = await api("/api/dashboard/waiting-documents?page_size=50", { token: t["tp.vhxh"] });
+      assert.ok(waiting.json.data.items.some((d) => d.document_id === id), "TP thấy văn bản trong Hồ sơ chờ xử lý");
+      const task = await api(`/api/tasks/${tk.json.data.sent[0].task_id}`, { token: t["cv.giaoduc"] });
+      assert.equal(task.json.data.document_id, id);
+      assert.equal((await api(`/api/drafting/documents/${id}/send`, { token: t["cv.yte"], method: "POST",
+        body: { to_user_ids: [6], purpose: "INFO" } })).status, 403);
+      assert.equal((await api(`/api/drafting/documents/${id}/send`, { token: t["tp.vhxh"], method: "POST",
+        body: { to_user_ids: [1], purpose: "INFO" } })).status, 400, "không gửi lên cấp trên");
+    });
+  });
+
   describe("Khôi phục dữ liệu mẫu", () => {
     it("CV 403; TP xem thông tin bản chụp, khôi phục -> mọi phiên bị thu hồi, tài khoản mới tạo biến mất", async () => {
       assert.equal((await api("/api/admin/demo-data/reset", { token: t["cv.yte"], method: "POST" })).status, 403);

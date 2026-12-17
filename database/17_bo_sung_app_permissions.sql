@@ -45,6 +45,8 @@ INSERT INTO @Objects VALUES
     (N'dbo.sp_save_draft_content',   N'EXECUTE', N'Lưu nội dung dự thảo NĐ 30'),
     (N'dbo.sp_get_draft_content',    N'EXECUTE', N'Đọc nội dung dự thảo'),
     (N'dbo.document_types',          N'SELECT',  N'Mẫu văn bản theo loại'),
+    (N'dbo.sp_send_document_down',   N'EXECUTE', N'Gửi văn bản xuống cấp dưới'),
+    (N'dbo.sp_list_document_sends',  N'EXECUTE', N'Danh sách đã gửi của văn bản'),
     (N'dbo.sp_reset_demo_data',      N'EXECUTE', N'Khôi phục dữ liệu mẫu (file 18)'),
     (N'dbo.sp_demo_snapshot_info',   N'EXECUTE', N'Thông tin bản chụp dữ liệu mẫu (file 18)');
 

@@ -91,8 +91,9 @@ export const store = {
   },
   drafting: {
     templates: [], code: "", content: null, check: null, docId: null, doc: null,
-    loading: false, error: "", readOnly: false, dirty: false,
+    loading: false, error: "", readOnly: false, dirty: false, sends: [],
   },
+  docSends: [],
   // Thông báo và số liệu Hôm nay từ API /api/notifications, /api/dashboard/*
   notifications: [],
   unreadNotifications: 0,
