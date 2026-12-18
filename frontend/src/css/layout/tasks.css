@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Layout: My Tasks, Task List Filters & Task Detail Progress Update (WBS 1.4.3 & 1.4.4)
+   ========================================================================== */
+.flt {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.flt select {
+  background: var(--sf);
+  min-width: 165px;
+}
+
+.flt input[type="text"] {
+  flex: 1;
+  min-width: 210px;
+}
+
+.task-meta-right {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.progress-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.progress-control input[type="range"] {
+  flex: 1;
+  accent-color: var(--pr);
+}
+
+.radio-group {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.radio-group label {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.ext-item {
+  padding: 12px 18px;
+  border-top: 1px solid var(--ln-soft);
+  display: grid;
+  gap: 4px;
+}
+
+.ext-item:first-of-type {
+  border-top: 0;
+}

@@ -210,6 +210,7 @@ INSERT INTO dbo.system_settings (setting_key, setting_value, description) VALUES
  ('SESSION_TIMEOUT_MIN',   N'60',  N'Phiên đăng nhập hết hạn sau N phút không thao tác'),
  ('MAX_LOGIN_FAILED',      N'5',   N'Nhập sai N lần thì khóa tạm'),
  ('LOCK_MINUTES',          N'15',  N'Thời gian khóa tạm (phút)'),
+ ('FAILED_LOGIN_RESET_MIN',N'30',  N'Không nhập sai trong N phút thì bộ đếm sai về 0'),
  ('MAX_FILE_SIZE_MB',      N'20',  N'Dung lượng tối đa một tệp đính kèm'),
  ('ALLOWED_FILE_EXT',      N'pdf,doc,docx,xls,xlsx,jpg,jpeg,png,zip', N'Đuôi tệp được phép tải lên'),
  ('DEMO_MODE',             N'1',   N'1 = bật thanh chọn nhanh 9 vai trò (chỉ khi trình diễn)'),
