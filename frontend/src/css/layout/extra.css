@@ -1,0 +1,80 @@
+/* ==========================================================================
+   Bổ sung: vòng đời nhiệm vụ, quản trị hệ thống, soạn thảo theo mẫu NĐ 30
+   ========================================================================== */
+
+/* Khung nhắc việc (nhận việc, bị trả lại, chờ đánh giá) */
+.lc-banner { border-left: 4px solid var(--pr); margin-bottom: 18px; }
+.lc-banner.lc-am { border-left-color: var(--am); background: linear-gradient(90deg, var(--amt), var(--sf) 40%); }
+.lc-banner.lc-rd { border-left-color: var(--rd); background: linear-gradient(90deg, var(--rdt), var(--sf) 40%); }
+.lc-banner p { margin: 4px 0 10px; }
+
+/* Tab */
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+.tab {
+  border: 1px solid var(--ln); background: var(--sf-pure); color: var(--sbt);
+  padding: 8px 16px; border-radius: var(--radius-pill); font: inherit; cursor: pointer;
+}
+.tab.on { background: var(--pr); color: var(--onpr); border-color: var(--pr); }
+
+.chk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 14px; padding: 6px 0; }
+.chk-grid label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; line-height: 1.4; }
+.chk-grid input[type="checkbox"] { width: auto; min-width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto; }
+fieldset.fm-col { border: 1px solid var(--ln-soft); border-radius: var(--radius-sm); padding: 8px 12px; }
+fieldset.fm-col legend { padding: 0 6px; color: var(--mu); font-size: 0.92em; }
+
+.temp-pass { border: 2px dashed var(--am); background: var(--amt); }
+.tp-code { font-size: 1.3em; letter-spacing: 0.08em; padding: 4px 10px; background: var(--sf-pure); border-radius: 6px; user-select: all; }
+.audit-detail { max-width: 360px; font-size: 0.85em; color: var(--mu); word-break: break-word; }
+
+/* Soạn thảo */
+.tpl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.tpl-card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; cursor: pointer;
+  border: 1px solid var(--ln); border-radius: var(--radius-md); background: var(--sf-pure); padding: 12px;
+}
+.tpl-card:hover { border-color: var(--pr); }
+.tpl-card.on { border-color: var(--pr); box-shadow: 0 0 0 2px var(--prt); }
+.tpl-card[disabled] { opacity: 0.6; cursor: default; }
+.tpl-card .mu { font-size: 0.86em; }
+
+.draft-layout { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.1fr); gap: 18px; margin-top: 18px; }
+@media (max-width: 1100px) { .draft-layout { grid-template-columns: 1fr; } }
+.draft-layout textarea { font-family: inherit; }
+.has-issue input, .has-issue textarea { border-color: var(--rd) !important; background: var(--rdt); }
+
+.check-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.issue-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.issue-list li { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius-sm); }
+.issue-list li.error { background: var(--rdt); color: var(--rd); }
+.issue-list li.warning { background: var(--amt); color: var(--am); }
+.issue-list li .btn { align-self: flex-start; }
+
+/* Xem trước khổ A4 (tỉ lệ thu nhỏ, phông Times New Roman như bản in) */
+.a4 {
+  background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 13px; line-height: 1.45;
+  padding: 26px 22px 30px 40px; border: 1px solid var(--ln); box-shadow: var(--shadow-sm); min-height: 560px;
+}
+.a4-head { display: grid; grid-template-columns: 42% 58%; text-align: center; font-size: 12px; }
+.a4-rule { width: 40%; margin: 2px auto 6px; border-top: 1px solid #000; }
+.a4-rule.short { width: 30%; }
+.a4-small { font-size: 11px; margin-top: 4px; }
+.a4-title { text-align: center; margin: 18px 0 10px; font-size: 14px; }
+.a4-center { text-align: center; margin: 8px 0; }
+.a4-p { margin: 0 0 5px; text-indent: 28px; text-align: justify; }
+.a4-foot { display: grid; grid-template-columns: 50% 50%; margin-top: 16px; }
+.a4-noinhan { font-size: 11px; }
+.a4-sign { text-align: center; }
+.a4-gap { height: 46px; }
+
+/* Khoảng đệm cho các khối nằm trực tiếp trong .pn (không phải .fm / .row / .kv) */
+.pn > p,
+.pn > .btn-row-wrap,
+.pn > .tpl-cards,
+.pn > .table-wrap,
+.pn > #draft-check-panel,
+.pn > #draft-preview,
+.pn > button { margin: 12px 18px; }
+.pn > .tpl-cards { margin-bottom: 18px; }
+.pn > .table-wrap { margin: 0; }
+
+.sends-head { padding: 10px 18px; border-top: 1px solid var(--ln-soft); }

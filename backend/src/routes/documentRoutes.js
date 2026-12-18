@@ -88,6 +88,42 @@ router.get("/registers/outgoing", async (req, res, next) => {
   }
 });
 
+// LỖI-01 – Cập nhật trạng thái xử lý hồ sơ. Body: { status: IN_PROGRESS | DONE, note }
+router.post("/handlings/:id/status", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.updateHandlingStatus({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      handlingId: req.params.id,
+      status: body.status,
+      note: body.note,
+      ipAddress: getClientIp(req),
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Khóa / mở lại sổ. Body: { is_active: boolean, reason }
+router.post("/books/:id/status", async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const data = await documentService.setBookStatus({
+      userId: req.auth.user.user_id,
+      roleId: req.auth.active_role.role_id,
+      bookId: req.params.id,
+      isActive: body.is_active,
+      reason: body.reason,
+      ipAddress: getClientIp(req),
+    });
+    return sendSuccess(res, data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get("/:id", async (req, res, next) => {
   try {
     const data = await documentService.getDocumentDetail({

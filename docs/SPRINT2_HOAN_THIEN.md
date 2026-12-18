@@ -40,6 +40,8 @@ VALUES ('FAILED_LOGIN_RESET_MIN', N'30', N'Không nhập sai trong N phút thì 
 
 ## 5. Còn để ngỏ (không thuộc phạm vi Sprint 2 hoặc cần nhóm quyết định)
 
+> **Cập nhật:** cả 3 mục dưới đây đã xử lý ở nhánh Sprint 3 (`docs/SPRINT3_BAN_GIAO.md`).
+
 - **LỖI-01** (cập nhật trạng thái "Đang xử lý" của hồ sơ chờ xử lý): CSDL chưa có trạng thái này, chưa có API. Form "Cập nhật trạng thái xử lý" giả lập ở trang chi tiết đã được bỏ để không gây hiểu nhầm. Cần nhóm quyết định đưa vào Sprint 3 hay không.
 - Khóa / mở sổ văn bản: chưa có API, nút giả lập ở trang Sổ đã bỏ.
 - `frontend/src/js/services/incomingDocsPage.js` và `services/extensionsPage.js` là bản nháp cũ không được trang nào dùng; để nguyên, Hưng/Lâm xem có xóa không.

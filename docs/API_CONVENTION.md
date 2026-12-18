@@ -328,3 +328,54 @@ Các API văn bản ở phần này chỉ đọc. Không bao gồm tải lên/t�
 | `POST /api/documents/incoming/:id/verify` | Gọi `sp_verify_incoming`: ghi kết quả xác minh, có thể bổ sung `symbol`, `issued_date`. |
 | `POST /api/documents/incoming/:id/register` | Gọi `sp_register_incoming`. `book_id` bỏ trống = tự chọn sổ đến thường / mật của năm nhận. Gửi lại cùng `request_key` trả lại đúng số đã cấp. |
 | `GET /api/documents/:id` | Thêm `row_ver`, `access_class`, `state_secret_level`, `page_count`, `copy_count`, `received_via`, `note`, `verification_note`, `registered_at`. |
+
+
+## 8. API Sprint 3 (điều hành, giao ban, lịch họp, Hỏi tình hình)
+
+| Endpoint | Quyền | Ghi chú |
+| :--- | :--- | :--- |
+| `GET /api/tasks/tracking?field_id` | `F20_PROGRESS_TRACKING / X` | Số liệu theo lĩnh vực và người xử lý (lãnh đạo: toàn phòng; CV: việc của mình). |
+| `GET /api/tasks?assignee_id&priority&...` | `F06_MY_TASKS / X` | Bổ sung lọc theo người xử lý, mức ưu tiên. |
+| `GET /api/tasks/assignees` | `F17_TASK_ASSIGN / G` | Cán bộ cấp dưới được giao việc; `fields` = lĩnh vực được giao (PTP chỉ mảng phụ trách). |
+| `POST /api/tasks` | `F17 / G` | Giao việc (`sp_assign_task`). Body: `title`, `field_id`, `assignee_id`, `due_date`, `priority?`, `description?`, `document_id?`, `meeting_id?`. Trả `201`. |
+| `POST /api/tasks/:id/reassign` | `F17 / G` | Chuyển việc. Body: `new_assignee_id`, `reason` (bắt buộc), `new_due_date?`, `row_ver?`. Không chuyển cho cấp trên (`400`); việc đã xong / hủy (`409`). |
+| `POST /api/tasks/:id/cancel` | `F17 / G` | Hủy việc, bắt buộc `reason`. |
+| `GET /api/briefing/summary?from&to&field_id` | `F21 / X hoặc S` | 3 bảng (`by_field` có dòng `TOTAL`, `by_assignee`, `late_tasks`) và `reconciliation.ok` (đối chiếu: tổng = đúng hạn + trễ + đang làm + quá hạn). |
+| `GET /api/briefing/summary/export` | như trên | CSV UTF-8 có BOM, mở bằng Excel. |
+| `GET|POST /api/briefing/reports` | xem: `F21 X/S`; lưu: `F21 / S` (Trưởng phòng) | Lưu "ảnh chụp" số liệu (`sp_create_briefing_report`), `finalize: true` để chốt luôn. |
+| `GET /api/briefing/reports/:id`, `/export`, `POST /:id/finalize` | | Xem lại, xuất CSV, chốt (chỉ Trưởng phòng; chốt lần 2 `409`). |
+| `GET /api/meetings?scope=upcoming|past|all` | `F22` | Lãnh đạo thấy mọi cuộc họp; CV chỉ cuộc họp được mời. |
+| `GET /api/meetings/:id` | `F22` | Không được mời trả `404`. Gồm thành phần, tài liệu (chỉ văn bản người xem được xem), việc giao sau họp. |
+| `GET /api/meetings/options` | `F22 / S hoặc C` | Danh sách cán bộ để chọn chủ trì / thành phần. |
+| `POST /api/meetings`, `PUT /api/meetings/:id` | `F22 / S hoặc C` (TP, PTP) | Body: `title`, `start_at`, `end_at` (dạng `YYYY-MM-DDTHH:mm`, giờ địa phương), `chaired_by`, `location?`, `content?`, `remind_before_minutes?`, `participants: [{user_id, role}]`, `document_ids: []`. Chủ trì trùng giờ `409`. Gửi thông báo mời / thay đổi lịch. |
+| `POST /api/meetings/:id/status` | `F22 / S hoặc C` | `{status: DONE, note: kết luận}` hoặc `{status: CANCELLED, note: lý do}` (bắt buộc). |
+| `POST /api/meetings/:id/respond` | người được mời | `{attendance: ACCEPTED|DECLINED}`. |
+| `POST /api/quick-ask` | `F23_QUICK_ASK / X` | `{question}` -> `{intent, answer, scope, filters, as_of, items[], link, examples[]}`. Chỉ trả lời từ dữ liệu trong quyền; câu hỏi pháp lý trả `OUT_OF_SCOPE`. |
+| `POST /api/documents/handlings/:id/status` | người được giao (`F07 / C`) | LỖI-01: `{status: IN_PROGRESS}` hoặc `{status: DONE, note}` (xử lý chính bắt buộc `note`). Không còn lượt chờ thì văn bản `PROCESSING -> COMPLETED`. |
+| `POST /api/documents/books/:id/status` | khóa: `F09 / C`; mở lại: Trưởng phòng | `{is_active, reason}`. |
+
+Nhắc lịch họp (`MEETING_REMINDER`) và cảnh báo hạn nhiệm vụ (`TASK_DUE_SOON`, `TASK_OVERDUE`) được sinh khi người dùng mở thông báo hoặc lịch họp (tối đa 1 lần / phút, chống trùng bằng `dedupe_key`), không cần chạy tác vụ định kỳ riêng.
+
+## 9. API bổ sung (vòng đời nhiệm vụ, tài khoản, soạn thảo NĐ 30)
+
+Chi tiết và ví dụ: `docs/BO_SUNG_TINH_NANG.md` mục 3. Tất cả cần `Authorization: Bearer <session_id>`; lỗi theo bảng mục 4.
+
+| Phương thức, đường dẫn | Việc | Ai được |
+|---|---|---|
+| `GET /api/tasks/:id/lifecycle` | Mốc nhận / trả lại / nộp, các lần nộp kết quả, việc cha, việc con, nút được bấm | Người xem được việc |
+| `GET /api/tasks/my-queue` | Việc mình giao đang *Bị trả lại* / *Chờ đánh giá* | Người giao |
+| `POST /api/tasks/:id/accept` | Nhận việc | Người được giao, việc *Mới giao* |
+| `POST /api/tasks/:id/return` `{reason}` | Trả lại việc giao sai | Người được giao, chưa nhận |
+| `POST /api/tasks/:id/submit-result` `{result_note, evidence_note?, reply_symbol?, evidence_document_id?}` | Nộp kết quả (≥ 1 minh chứng) | Người được giao |
+| `POST /api/tasks/:id/evaluate` `{decision: PASS\|FAIL, note}` | Đánh giá | Người giao |
+| `POST /api/tasks/:id/subtasks` `{title, assignee_id, due_date}` | Giao tiếp việc con | Người đang làm việc cha, có quyền giao việc |
+| `PATCH /api/tasks/:id/progress` thêm `late_reason` | Bắt buộc khi việc đã quá hạn | Người được giao |
+| `POST /api/auth/change-password` `{current_password, new_password}` | Đổi mật khẩu | Mọi người |
+| `GET/POST /api/admin/users`, `PUT /api/admin/users/:id`, `POST .../reset-password`, `POST .../status` | Quản trị tài khoản | TP (PCT chỉ xem) |
+| `GET /api/admin/audit-logs?from_date&to_date&action&entity_type&entity_id&keyword&page` | Nhật ký thao tác | PCT, TP |
+| `GET /api/admin/demo-data`, `POST /api/admin/demo-data/reset` | Khôi phục dữ liệu mẫu (DEMO_MODE = 1) | TP |
+| `GET /api/drafting/templates`, `POST /api/drafting/check`, `POST /api/drafting/export` | Mẫu, kiểm tra thể thức, xuất .docx | Mọi người |
+| `POST /api/drafting/documents`, `GET/PUT /api/drafting/documents/:id`, `GET .../export` | Lưu / sửa / xuất dự thảo văn bản đi | Người soạn (F13, gồm cả PCT) |
+| `POST /api/drafting/documents/:id/send` `{to_user_ids[], purpose: INFO\|HANDLE\|TASK, instruction?, due_date?, task_title?}`, `GET .../sends` | Gửi văn bản (đi hoặc đến) xuống cấp dưới: để biết / xử lý / giao việc | PCT, TP, PTP (mảng phụ trách) |
+
+Đăng nhập bằng mật khẩu tạm: mọi API ngoài `/api/auth/*` trả `403 PASSWORD_CHANGE_REQUIRED` cho tới khi đổi mật khẩu.

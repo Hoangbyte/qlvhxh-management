@@ -2,7 +2,8 @@ const { getPool, sql } = require("../config/db");
 const { AppError } = require("../utils/apiResponse");
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_TASK_STATUSES = new Set(["NEW", "IN_PROGRESS", "DONE", "CANCELLED"]);
+// SUBMITTED = Chờ đánh giá, RETURNED = Bị trả lại (CSDL file 16)
+const VALID_TASK_STATUSES = new Set(["NEW", "IN_PROGRESS", "SUBMITTED", "RETURNED", "DONE", "CANCELLED"]);
 const VALID_DEADLINE_STATES = new Set([
   "OVERDUE",
   "DUE_SOON",
@@ -495,11 +496,20 @@ async function listTasksWithDeadline({
   deadlineState,
   status,
   fieldId,
+  assigneeId,
+  priority,
   keyword,
   today,
   page = 1,
   pageSize = 20,
 }) {
+  // 3.1: lọc thêm theo người xử lý và mức ưu tiên
+  const parsedAssigneeId = parsePositiveInt(assigneeId, "Người xử lý");
+  const normalizedPriority =
+    typeof priority === "string" && priority.trim().length > 0 ? priority.trim().toUpperCase() : null;
+  if (normalizedPriority !== null && !["LOW", "NORMAL", "HIGH", "URGENT"].includes(normalizedPriority)) {
+    throw new AppError(400, "BAD_REQUEST", "Mức ưu tiên (priority) không hợp lệ.", 50400);
+  }
   const effectiveToday = parseIsoDate(today, "Ngày mốc (today)");
   const normalizedScope =
     typeof scope === "string" && scope.trim().length > 0
@@ -613,6 +623,8 @@ async function listTasksWithDeadline({
       .input("deadline_state", sql.VarChar(20), normalizedDeadlineState)
       .input("status", sql.VarChar(12), normalizedStatus)
       .input("field_id", sql.Int, parsedFieldId)
+      .input("assignee_id", sql.Int, parsedAssigneeId)
+      .input("priority", sql.VarChar(10), normalizedPriority)
       .input("keyword", sql.NVarChar(200), trimmedKeyword)
       .query(`
         DECLARE @t DATE = ISNULL(@today, CAST(SYSDATETIME() AS DATE));
@@ -621,6 +633,8 @@ async function listTasksWithDeadline({
         WHERE (@only_mine = 0 OR vt.is_mine = 1)
           AND (@status IS NULL OR vt.status = @status)
           AND (@field_id IS NULL OR vt.field_id = @field_id)
+          AND (@assignee_id IS NULL OR vt.assignee_id = @assignee_id)
+          AND (@priority IS NULL OR vt.priority = @priority)
           AND (
             @deadline_state IS NULL
             OR (@deadline_state = 'ALERT' AND vt.deadline_state IN ('OVERDUE', 'DUE_SOON'))
@@ -641,6 +655,8 @@ async function listTasksWithDeadline({
       .input("deadline_state", sql.VarChar(20), normalizedDeadlineState)
       .input("status", sql.VarChar(12), normalizedStatus)
       .input("field_id", sql.Int, parsedFieldId)
+      .input("assignee_id", sql.Int, parsedAssigneeId)
+      .input("priority", sql.VarChar(10), normalizedPriority)
       .input("keyword", sql.NVarChar(200), trimmedKeyword)
       .input("offset", sql.Int, offset)
       .input("page_size", sql.Int, clampedPageSize)
@@ -651,6 +667,8 @@ async function listTasksWithDeadline({
         WHERE (@only_mine = 0 OR vt.is_mine = 1)
           AND (@status IS NULL OR vt.status = @status)
           AND (@field_id IS NULL OR vt.field_id = @field_id)
+          AND (@assignee_id IS NULL OR vt.assignee_id = @assignee_id)
+          AND (@priority IS NULL OR vt.priority = @priority)
           AND (
             @deadline_state IS NULL
             OR (@deadline_state = 'ALERT' AND vt.deadline_state IN ('OVERDUE', 'DUE_SOON'))
@@ -809,6 +827,7 @@ async function updateTaskProgress({
   note,
   rowVer,
   today,
+  lateReason,
 }) {
   const parsedTaskId = parsePositiveInt(taskId, "Mã nhiệm vụ");
   if (!parsedTaskId) {
@@ -880,6 +899,11 @@ async function updateTaskProgress({
       ? note.trim().slice(0, 1000)
       : null;
 
+  const cleanLateReason =
+    typeof lateReason === "string" && lateReason.trim().length > 0
+      ? lateReason.trim().slice(0, 1000)
+      : null;
+
   const pool = await getPool();
   await pool
     .request()
@@ -890,6 +914,8 @@ async function updateTaskProgress({
     .input("progress", sql.TinyInt, effectiveProgress)
     .input("note", sql.NVarChar(1000), cleanNote)
     .input("row_ver", sql.VarBinary(8), rowVerBuffer)
+    // File 16: việc quá hạn báo tiến độ < 100% phải có lý do chậm (BR48)
+    .input("late_reason", sql.NVarChar(1000), cleanLateReason)
     .query(`
       EXEC dbo.sp_update_task_progress
         @user_id = @user_id,
@@ -898,7 +924,8 @@ async function updateTaskProgress({
         @new_status = @new_status,
         @progress = @progress,
         @note = @note,
-        @row_ver = @row_ver
+        @row_ver = @row_ver,
+        @late_reason = @late_reason
     `);
 
   return getTaskDeadlineDetail({

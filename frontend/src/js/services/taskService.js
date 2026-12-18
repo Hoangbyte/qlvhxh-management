@@ -21,6 +21,7 @@ export function mapTaskFromApi(t) {
     desc: t.description || "",
     files: (t.attachments || []).map((a) => a.original_name),
     hist: (t.updates || []).map((h) => ({
+      id: h.update_id,
       from: h.old_status,
       to: h.new_status,
       pr: h.progress_percent,
@@ -89,7 +90,7 @@ export async function fetchTaskDetail(taskId) {
   return mapTaskFromApi(data);
 }
 
-export async function patchTaskProgress(taskId, { newStatus, progressPercent, note, rowVer }) {
+export async function patchTaskProgress(taskId, { newStatus, progressPercent, note, rowVer, lateReason }) {
   const { data } = await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}/progress`, {
     method: "PATCH",
     auth: true,
@@ -98,6 +99,8 @@ export async function patchTaskProgress(taskId, { newStatus, progressPercent, no
       progress_percent: progressPercent,
       note: note || null,
       row_ver: rowVer,
+      // bổ sung: việc quá hạn phải ghi lý do chậm và biện pháp khắc phục
+      late_reason: lateReason || null,
     }),
   });
   return mapTaskFromApi(data);

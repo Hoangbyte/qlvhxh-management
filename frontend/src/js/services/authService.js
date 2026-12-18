@@ -45,3 +45,18 @@ export async function logoutSession() {
   });
   return data;
 }
+
+/** Chế độ trình diễn: danh sách tài khoản mẫu (trả rỗng khi DEMO_MODE tắt). */
+export async function fetchDemoAccounts() {
+  const { data } = await apiRequest("/api/auth/demo-accounts");
+  return data;
+}
+
+/** Chế độ trình diễn: đăng nhập nhanh không cần mật khẩu bằng tài khoản mẫu. */
+export async function demoLogin({ userId, roleId }) {
+  const { data } = await apiRequest("/api/auth/demo-login", {
+    method: "POST",
+    body: JSON.stringify({ user_id: Number(userId), ...(roleId ? { role_id: Number(roleId) } : {}) }),
+  });
+  return data;
+}

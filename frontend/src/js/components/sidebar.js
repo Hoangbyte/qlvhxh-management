@@ -1,5 +1,5 @@
 import emblemUrl from "../../assets/img/emblem-vhxh.svg";
-import { canApproveDocuments, isLeader, store } from "../state/store.js";
+import { canApproveDocuments, hasPermission, store } from "../state/store.js";
 import { esc } from "../utils/dom.js";
 
 function navItem(viewKey, label, badgeHtml = "") {
@@ -9,22 +9,17 @@ function navItem(viewKey, label, badgeHtml = "") {
   </button>`;
 }
 
-function futureSprintItem(label, sprintNumber) {
-  return `<button type="button" class="nv dim" data-action="sprint-info" data-label="${esc(label)}" data-sprint="${sprintNumber}">
-    <span>${esc(label)}</span><span class="tag">S${sprintNumber}</span>
-  </button>`;
-}
-
 export function renderSidebar() {
   const waitingCount = Number(store.waitingTotal || 0);
-  const leader = isLeader();
   const canAppr = canApproveDocuments();
+  const canBriefing = hasPermission("F21_BRIEFING_REPORT", ["X", "S"]);
+  const canAdmin = hasPermission("F26_ACCOUNT_ADMIN", "X") || hasPermission("F25_AUDIT_LOG", "X");
 
   return `<aside aria-label="Điều hướng chính">
     <div class="brand">
-      <img src="${emblemUrl}" alt="Biểu trưng Phòng quản lý hành chính Xã" />
+      <img src="${emblemUrl}" alt="Biểu trưng Phòng Văn hóa – Xã hội" />
       <div class="brand-text">
-        <strong>Phòng Hành chính Xã</strong>
+        <strong>Phòng Văn hóa – Xã hội</strong>
         <span>Hệ thống điều hành nội bộ</span>
       </div>
     </div>
@@ -48,10 +43,15 @@ export function renderSidebar() {
     ${navItem("incoming", "Văn bản đến")}
     ${navItem("registry", "Sổ và tra cứu văn bản")}
     ${navItem("outgoing", "Văn bản đi và soạn thảo")}
+    ${navItem("drafting", "Soạn thảo theo mẫu NĐ 30")}
 
     <div class="grp">Điều hành</div>
-    ${futureSprintItem("Theo dõi nhiệm vụ", 3)}
-    ${leader ? futureSprintItem("Tổng hợp giao ban", 3) : ""}
-    ${futureSprintItem("Lịch họp lãnh đạo", 3)}
+    ${navItem("tracking", "Theo dõi nhiệm vụ")}
+    ${canBriefing ? navItem("briefing", "Tổng hợp giao ban") : ""}
+    ${navItem("meetings", "Lịch họp lãnh đạo")}
+
+    <div class="grp">Hệ thống</div>
+    ${canAdmin ? navItem("admin", "Quản trị hệ thống") : ""}
+    ${navItem("account", "Tài khoản của tôi", store.user?.must_change_password ? '<span class="bd">!</span>' : "")}
   </aside>`;
 }
