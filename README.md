@@ -112,10 +112,22 @@ $env:LIVE_API="1"; $env:LIVE_WRITE="1"; npm test   # thêm luồng ghi dữ li�
 
 ## 5. Tài liệu tham chiếu
 
+- **Kiến trúc hệ thống, mô hình dữ liệu, phân quyền:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Đặc tả văn bản và phân quyền (2.1.1):** [docs/DAC_TA_VAN_BAN_VA_PHAN_QUYEN.md](docs/DAC_TA_VAN_BAN_VA_PHAN_QUYEN.md).
 - **Bàn giao Sprint 3 và kết quả kiểm thử toàn hệ thống:** `docs/SPRINT3_BAN_GIAO.md`.
+- **Review các sprint, kế hoạch và thực tế:** [docs/SPRINT_REVIEW.md](docs/SPRINT_REVIEW.md).
 - **Kịch bản demo theo vai trò:** `docs/KICH_BAN_DEMO.md`.
-- Quy ước chia nhánh Git: `docs/GIT_WORKFLOW.md`.
 - Quy ước Request/Response và mã lỗi API: `docs/API_CONVENTION.md`.
+- Lịch sử phiên bản: [CHANGELOG.md](CHANGELOG.md).
+
+## 6. Quy trình đóng góp
+
+Nhánh, commit message, Pull Request, review và phát hành theo [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md). Tóm tắt:
+
+- Tạo nhánh `feat/<WBS>-<tên>` (hoặc `fix/`, `test/`, `docs/`...) từ `develop` mới nhất; không push thẳng `develop`/`main`.
+- Commit dạng `feat(3.2): mo ta ngan`; lỗi thì mở Issue và ghi `Fixes #N`.
+- Mở PR vào `develop` theo mẫu, cần 1 người Approve và CI xanh (`backend-unit`, `frontend-build`).
+- Cuối sprint: PR `develop` → `main`, gắn tag `vX.Y.Z`, cập nhật `CHANGELOG.md`, tạo GitHub Release.
 
 ## Tính năng bổ sung sau Sprint 3 (không dùng AI)
 
