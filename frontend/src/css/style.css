@@ -635,3 +635,26 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .approval-item, .extension-card { padding: 14px; }
   .extension-kv { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== Sprint 3: giao ban, lịch họp, Hỏi tình hình ===== */
+.reg-table tr.total-row td { font-weight: 700; background: var(--prt); }
+.briefing-table td, .briefing-table th { text-align: right; }
+.briefing-table td:first-child, .briefing-table th:first-child,
+.briefing-table td:nth-child(2), .briefing-table th:nth-child(2) { text-align: left; }
+.pn h3 { font-size: 0.95rem; margin: 16px 0 8px; }
+.participant-box { border: 1px solid var(--ln); border-radius: 10px; padding: 10px 14px; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; }
+.participant-box legend { padding: 0 6px; font-weight: 600; }
+.participant-item { display: flex; align-items: center; gap: 8px; }
+.participant-item span { flex: 1; }
+.participant-item select { max-width: 120px; }
+.qa-result { margin-top: 10px; }
+.qa-result p { margin: 4px 0; }
+.qa-meta { font-size: 0.85rem; }
+.err-text { color: var(--rd); }
+@media print {
+  aside, header.top, .no-print, .toast, #toast { display: none !important; }
+  main { margin: 0 !important; padding: 0 !important; }
+  .pn { box-shadow: none !important; border: none !important; }
+  .print-area { break-inside: auto; }
+}

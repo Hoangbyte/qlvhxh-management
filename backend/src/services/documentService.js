@@ -450,7 +450,7 @@ async function getDocumentDetail({ userId, roleId, documentId }) {
     pool.request().input("document_id", sql.Int, docId).query(`
       SELECT h.handling_id, h.parent_handling_id, h.from_user_id, uf.full_name AS from_user_name,
              h.to_user_id, ut.full_name AS to_user_name, h.handling_type, h.instruction,
-             h.due_date, h.status, h.created_at, h.done_at
+             h.due_date, h.status, h.created_at, h.done_at, h.started_at, h.result_note
       FROM dbo.document_handlings h
       JOIN dbo.users uf ON uf.user_id = h.from_user_id
       JOIN dbo.users ut ON ut.user_id = h.to_user_id
@@ -1134,7 +1134,58 @@ async function issueOutgoingDocument({ userId, roleId, documentId, bookId, ipAdd
   const doc = await getOutgoingSummary(pool, userId, roleId, docId);
   return { ...doc, book_number: result.output.book_number ?? doc?.book_number ?? null };
 }
+// LỖI-01 – Người được giao cập nhật trạng thái xử lý hồ sơ: IN_PROGRESS (Đang xử lý) hoặc DONE (Đã xử lý).
+async function updateHandlingStatus({ userId, roleId, handlingId, status, note, ipAddress = null }) {
+  const id = parseRequiredPositiveInt(handlingId, "Mã lượt xử lý");
+  const normalized = typeof status === "string" ? status.trim().toUpperCase() : "";
+  if (!["IN_PROGRESS", "DONE"].includes(normalized)) {
+    throw new AppError(400, "BAD_REQUEST", "Trạng thái phải là IN_PROGRESS hoặc DONE.", 50400);
+  }
+  const pool = await getPool();
+  await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("handling_id", sql.Int, id)
+    .input("new_status", sql.VarChar(12), normalized)
+    .input("note", sql.NVarChar(1000), normalizeOptionalString(note, 1000, "Kết quả xử lý"))
+    .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
+    .execute("dbo.sp_update_handling_status");
+  const res = await pool
+    .request()
+    .input("handling_id", sql.Int, id)
+    .query(`SELECT h.handling_id, h.document_id, h.status, h.started_at, h.done_at, d.status AS document_status
+            FROM dbo.document_handlings h JOIN dbo.documents d ON d.document_id = h.document_id
+            WHERE h.handling_id = @handling_id`);
+  return res.recordset?.[0] || null;
+}
+
+// Khóa / mở lại sổ văn bản (Văn thư, Trưởng phòng khóa; chỉ Trưởng phòng mở lại).
+async function setBookStatus({ userId, roleId, bookId, isActive, reason, ipAddress = null }) {
+  const id = parseRequiredPositiveInt(bookId, "Mã sổ văn bản");
+  if (typeof isActive !== "boolean") {
+    throw new AppError(400, "BAD_REQUEST", "is_active phải là true hoặc false.", 50400);
+  }
+  const pool = await getPool();
+  await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("book_id", sql.Int, id)
+    .input("is_active", sql.Bit, isActive)
+    .input("reason", sql.NVarChar(500), normalizeOptionalString(reason, 500, "Lý do"))
+    .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
+    .execute("dbo.sp_set_book_status");
+  const res = await pool
+    .request()
+    .input("book_id", sql.Int, id)
+    .query("SELECT book_id, code, name, RTRIM(direction) AS direction, book_year, last_number, is_active FROM dbo.document_books WHERE book_id = @book_id");
+  return res.recordset?.[0] || null;
+}
+
 module.exports = {
+  updateHandlingStatus,
+  setBookStatus,
   searchDocuments,
   listDocumentBooks,
   listDocumentLookups,

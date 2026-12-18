@@ -12,6 +12,7 @@ import {
   getTaskDeadlineLabel,
 } from "../utils/date.js";
 import { esc, pill, progressBar } from "../utils/dom.js";
+import { renderTaskLeaderActions } from "./trackingPage.js";
 
 export function renderTaskDetailPage() {
   const t = store.taskDetail;
@@ -185,6 +186,7 @@ export function renderTaskDetailPage() {
             </section>`
           : ""
       }
+      ${renderTaskLeaderActions(t)}
     </div>
   </div>`;
 }

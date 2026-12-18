@@ -8,6 +8,39 @@ import { getTodayMidnight, hoursSinceDb, timeAgo } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
 import { renderWaitingDocRow } from "./docsPage.js";
 
+// 3.4 – Hiển thị câu trả lời Hỏi tình hình: câu trả lời, phạm vi, bộ lọc, thời điểm dữ liệu, danh sách bấm được
+function renderQuickAskAnswer() {
+  const qa = store.quickAsk || {};
+  if (qa.loading) return '<span class="mu">Đang tra cứu dữ liệu...</span>';
+  if (qa.error) return `<span class="err-text">${esc(qa.error)}</span>`;
+  const r = qa.result;
+  if (!r) return "";
+  const asOf = r.as_of ? new Date(r.as_of).toISOString().replace("T", " ").slice(0, 16) : "";
+  return `<div class="qa-result">
+    <p><strong>${esc(r.answer)}</strong></p>
+    <p class="mu qa-meta">Phạm vi: ${esc(r.scope)}${r.filters ? ` · Bộ lọc: ${esc(r.filters)}` : ""}${asOf ? ` · Dữ liệu lúc ${esc(asOf)}` : ""}</p>
+    ${(r.items || [])
+      .map(
+        (i) => `<button type="button" class="row" data-action="quick-ask-open" data-type="${esc(i.type)}" data-id="${Number(i.id)}">
+          <b>${esc(i.title)}</b><span></span><span class="mu" style="grid-column:1/-1">${esc(i.detail || "")}</span></button>`,
+      )
+      .join("")}
+    ${
+      r.examples?.length
+        ? `<div class="chips">${r.examples
+            .map((q) => `<button type="button" data-action="quick-ask-chip" data-question="${esc(q)}">${esc(q)}</button>`)
+            .join("")}</div>`
+        : ""
+    }
+    ${
+      r.link
+        ? `<button type="button" class="btn sm" data-action="quick-ask-link" data-view="${esc(r.link.view)}"
+            ${r.link.deadline ? `data-deadline="${esc(r.link.deadline)}"` : ""} ${r.link.k ? `data-k="${esc(r.link.k)}"` : ""}>Xem đầy đủ</button>`
+        : ""
+    }
+  </div>`;
+}
+
 function buildSummaryCards() {
   const leader = isLeader();
   const canAppr = canApproveDocuments();
@@ -192,7 +225,7 @@ export function renderTodayPage() {
             )
             .join("")}
         </div>
-        <div class="ask-answer" id="quick-ask-answer" aria-live="polite"></div>
+        <div class="ask-answer" id="quick-ask-answer" aria-live="polite">${renderQuickAskAnswer()}</div>
       </section>
     </div>
 

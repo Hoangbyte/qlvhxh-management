@@ -374,6 +374,7 @@ async function listWaitingDocuments({ auth, page, pageSize }) {
                  THEN CONCAT(N'Số ', d.book_number) END, N'Chưa có số') AS reference,
                d.summary, d.status, wd.due_date, wd.instruction,
                d.security_level, sender.full_name AS from_user_name,
+               wd.handling_id, handling.started_at AS handling_started_at,
                returned_by.full_name AS returned_by_name,
                returned.decision_note AS reason_detail
         ${WAITING_DOCUMENTS_SOURCE}

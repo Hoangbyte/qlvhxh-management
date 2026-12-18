@@ -11,6 +11,9 @@ const directionRoutes = require("./src/routes/directionRoutes");
 const approvalRoutes = require("./src/routes/approvalRoutes");
 const extensionRoutes = require("./src/routes/extensionRoutes");
 const { createAttachmentRouter } = require("./src/routes/attachmentRoutes");
+const meetingRoutes = require("./src/routes/meetingRoutes");
+const briefingRoutes = require("./src/routes/briefingRoutes");
+const quickAskRoutes = require("./src/routes/quickAskRoutes");
 const {
   mapErrorToHttp,
   sendError,
@@ -56,6 +59,9 @@ app.use("/api/deadlines", taskRoutes);
 app.use("/api/directions", directionRoutes);
 app.use("/api/approvals", approvalRoutes);
 app.use("/api/extensions", extensionRoutes);
+app.use("/api/meetings", meetingRoutes);     // 3.3
+app.use("/api/briefing", briefingRoutes);    // 3.2
+app.use("/api/quick-ask", quickAskRoutes);   // 3.4
 app.use("/api/documents", createAttachmentRouter());
 app.use("/api", sprint1Routes);
 

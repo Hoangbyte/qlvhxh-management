@@ -52,6 +52,35 @@ export const store = {
   docDetailError: "",
   docBusy: false,
   docEditOpen: false,
+  // Sprint 3 – 3.1 Theo dõi nhiệm vụ
+  tracking: {
+    summary: null,
+    items: [],
+    total: 0,
+    loading: false,
+    error: "",
+    formOpen: false,
+    assignees: [],
+    fields: [],
+    filters: { fieldId: "", assigneeId: "", status: "", deadline: "", keyword: "" },
+  },
+  // Sprint 3 – 3.2 Tổng hợp giao ban
+  briefing: { from: "", to: "", fieldId: "", summary: null, loading: false, error: "", reports: [], report: null },
+  // Sprint 3 – 3.3 Lịch họp
+  meetings: {
+    scope: "upcoming",
+    items: [],
+    loading: false,
+    error: "",
+    detail: null,
+    detailLoading: false,
+    detailError: "",
+    formOpen: false,
+    editing: null,
+    options: null,
+  },
+  // Sprint 3 – 3.4 Hỏi tình hình
+  quickAsk: { loading: false, result: null, error: "" },
   // Thông báo và số liệu Hôm nay từ API /api/notifications, /api/dashboard/*
   notifications: [],
   unreadNotifications: 0,
@@ -86,6 +115,8 @@ export const store = {
   extensionLoading: false,
   extensionError: "",
 
+  // Chế độ trình diễn: danh sách tài khoản mẫu để chọn nhanh ở trang đăng nhập
+  demo: { enabled: false, accounts: [], loaded: false },
   // Trạng thái xác thực & kiểm tra kết nối
   authBusy: false,
   showPassword: false,
@@ -141,6 +172,11 @@ export function clearSession() {
   store.waitingTotal = 0;
   store.directionDocs = [];
   store.directionTotal = 0;
+  store.tracking = { ...store.tracking, summary: null, items: [], total: 0, assignees: [], fields: [], formOpen: false,
+    filters: { fieldId: "", assigneeId: "", status: "", deadline: "", keyword: "" } };
+  store.briefing = { ...store.briefing, summary: null, reports: [], report: null };
+  store.meetings = { ...store.meetings, items: [], detail: null, formOpen: false, editing: null, options: null };
+  store.quickAsk = { loading: false, result: null, error: "" };
 }
 
 /**

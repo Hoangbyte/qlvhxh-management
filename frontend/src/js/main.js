@@ -19,10 +19,40 @@ import { renderTaskDetailPage } from "./pages/taskDetailPage.js";
 import { renderTasksPage } from "./pages/tasksPage.js";
 import { renderTodayPage } from "./pages/todayPage.js";
 import { renderExtensionsPage } from "./pages/extensionsPage.js";
+import { canAssignTasks, renderTrackingPage } from "./pages/trackingPage.js";
+import { canViewBriefing, renderBriefingPage } from "./pages/briefingPage.js";
+import { canEditMeetings, renderMeetingDetailPage, renderMeetingsPage } from "./pages/meetingsPage.js";
+import {
+  askQuestion,
+  assignTask,
+  briefingReportCsvPath,
+  briefingSummaryCsvPath,
+  cancelTask,
+  createBriefingReport,
+  downloadCsv,
+  fetchAssignees,
+  fetchBriefingReport,
+  fetchBriefingReports,
+  fetchBriefingSummary,
+  fetchMeeting,
+  fetchMeetingOptions,
+  fetchMeetings,
+  fetchTracking,
+  fetchTrackingTasks,
+  finalizeBriefingReport,
+  reassignTask,
+  respondMeeting,
+  saveMeeting,
+  setBookStatus,
+  setMeetingStatus,
+  updateHandlingStatus,
+} from "./services/sprint3Service.js";
 import { fetchApprovals, decideApproval, fetchExtensions, decideExtension } from "./services/workflowService.js";
 import { setUnauthorizedHandler } from "./services/api.js";
 import {
   fetchCurrentSession,
+  demoLogin,
+  fetchDemoAccounts,
   loginWithCredentials,
   logoutSession,
   switchUserRole,
@@ -103,6 +133,18 @@ function renderApp() {
       break;
     case "extensions":
       viewHtml = renderExtensionsPage();
+      break;
+    case "tracking":
+      viewHtml = renderTrackingPage();
+      break;
+    case "briefing":
+      viewHtml = renderBriefingPage();
+      break;
+    case "meetings":
+      viewHtml = renderMeetingsPage();
+      break;
+    case "meeting":
+      viewHtml = renderMeetingDetailPage();
       break;
     default:
       viewHtml = renderTodayPage();
@@ -312,9 +354,130 @@ async function loadDocDetail(documentId) {
   }
 }
 
+/* ------------------------- Sprint 3 – tải dữ liệu ------------------------- */
+async function ensureAssignees() {
+  if (!canAssignTasks() || store.tracking.assignees.length) return;
+  try {
+    const data = await fetchAssignees();
+    store.tracking.assignees = data.assignees || [];
+    store.tracking.fields = data.fields || [];
+  } catch {
+    // không có quyền giao việc thì bỏ qua
+  }
+}
+
+async function loadTracking() {
+  const tr = store.tracking;
+  const sid = store.sessionId;
+  tr.loading = true;
+  tr.error = "";
+  renderApp();
+  try {
+    const [summary, list] = await Promise.all([
+      fetchTracking({}),
+      fetchTrackingTasks(tr.filters),
+      ensureAssignees(),
+    ]);
+    if (sid !== store.sessionId) return;
+    tr.summary = summary;
+    tr.items = list.items;
+    tr.total = list.total;
+  } catch (error) {
+    tr.error = error.message || "Không tải được số liệu theo dõi nhiệm vụ.";
+  } finally {
+    tr.loading = false;
+    if (store.view === "tracking") renderApp();
+  }
+}
+
+function isoDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function briefingPreset(kind) {
+  const today = new Date();
+  const from = new Date(today);
+  if (kind === "month") from.setDate(1);
+  else from.setDate(today.getDate() - ((today.getDay() + 6) % 7)); // thứ Hai tuần này
+  store.briefing.from = isoDate(from);
+  store.briefing.to = isoDate(today);
+}
+
+async function loadBriefing({ withSummary = true } = {}) {
+  const b = store.briefing;
+  if (!b.from || !b.to) briefingPreset("week");
+  b.loading = withSummary;
+  b.error = "";
+  renderApp();
+  try {
+    await loadDocumentLookups().catch(() => null);
+    const [summary, reports] = await Promise.all([
+      withSummary ? fetchBriefingSummary({ from: b.from, to: b.to, fieldId: b.fieldId }) : Promise.resolve(b.summary),
+      fetchBriefingReports(),
+    ]);
+    b.summary = summary;
+    b.reports = reports || [];
+  } catch (error) {
+    b.error = error.message || "Không tải được số liệu giao ban.";
+  } finally {
+    b.loading = false;
+    if (store.view === "briefing") renderApp();
+  }
+}
+
+async function loadMeetings() {
+  const m = store.meetings;
+  m.loading = true;
+  m.error = "";
+  renderApp();
+  try {
+    m.items = await fetchMeetings(m.scope);
+    if (canEditMeetings() && !m.options) m.options = await fetchMeetingOptions();
+  } catch (error) {
+    m.error = error.message || "Không tải được lịch họp.";
+  } finally {
+    m.loading = false;
+    if (store.view === "meetings") renderApp();
+  }
+}
+
+async function loadMeetingDetail(id) {
+  const m = store.meetings;
+  m.detail = null;
+  m.detailLoading = true;
+  m.detailError = "";
+  m.formOpen = false;
+  m.editing = null;
+  renderApp();
+  try {
+    const [detail] = await Promise.all([fetchMeeting(id), ensureAssignees()]);
+    m.detail = detail;
+    if (detail.can_edit && !m.options) m.options = await fetchMeetingOptions();
+  } catch (error) {
+    m.detailError =
+      error.status === 404 ? "Không tìm thấy cuộc họp hoặc bạn không được mời." : error.message || "Không tải được cuộc họp.";
+  } finally {
+    m.detailLoading = false;
+    if (store.view === "meeting") renderApp();
+  }
+}
+
 /** Sau một thao tác ghi: tải lại đúng màn hình đang mở và số liệu thanh bên. */
 async function refreshAfterDocChange() {
-  if (store.view === "doc" && store.params.id) {
+  if (store.view === "tracking") {
+    await loadTracking();
+  } else if (store.view === "task" && store.params.id) {
+    await loadTaskDetail(store.params.id);
+  } else if (store.view === "briefing") {
+    await loadBriefing({ withSummary: Boolean(store.briefing.summary) });
+  } else if (store.view === "meetings") {
+    await loadMeetings();
+  } else if (store.view === "meeting" && store.params.id) {
+    await loadMeetingDetail(store.params.id);
+  } else if (store.view === "registry") {
+    await loadDocumentItems();
+  } else if (store.view === "doc" && store.params.id) {
     await loadDocDetail(store.params.id);
   } else if (["incoming", "registry", "outgoing"].includes(store.view)) {
     await loadDocumentItems();
@@ -469,6 +632,15 @@ function navigate(view, params = {}) {
     void loadDocumentItems();
   } else if (view === "docs") {
     void loadSidebarData();
+  } else if (view === "tracking") {
+    store.tracking.formOpen = false;
+    void loadTracking();
+  } else if (view === "briefing") {
+    void loadBriefing({ withSummary: true });
+  } else if (view === "meetings") {
+    store.meetings.formOpen = false;
+    store.meetings.editing = null;
+    void loadMeetings();
   } else if (view === "appr") {
     void loadApprovals();
   } else if (view === "extensions") {
@@ -492,6 +664,9 @@ function openDetail(view, params) {
 
   if (view === "task") {
     void loadTaskDetail(params.id);
+    void ensureAssignees().then(() => store.view === "task" && renderApp());
+  } else if (view === "meeting") {
+    void loadMeetingDetail(params.id);
   } else if (view === "doc") {
     void loadDocDetail(params.id);
   }
@@ -523,6 +698,14 @@ function goBack() {
     void loadDocumentItems();
   } else if (store.view === "docs") {
     void loadSidebarData();
+  } else if (store.view === "tracking") {
+    void loadTracking();
+  } else if (store.view === "briefing") {
+    void loadBriefing({ withSummary: Boolean(store.briefing.summary) });
+  } else if (store.view === "meetings") {
+    void loadMeetings();
+  } else if (store.view === "meeting" && store.params.id) {
+    void loadMeetingDetail(store.params.id);
   }
 }
 
@@ -545,6 +728,35 @@ async function handleLoginSubmit(form) {
     applySession(sessionData);
     store.showPassword = false;
     navigate("today");
+  } catch (error) {
+    store.error = error.message;
+    renderApp();
+  } finally {
+    store.authBusy = false;
+    if (!store.user) renderApp();
+  }
+}
+
+// Chế độ trình diễn: tải danh sách tài khoản mẫu cho trang đăng nhập
+async function loadDemoAccounts() {
+  try {
+    const data = await fetchDemoAccounts();
+    store.demo = { enabled: Boolean(data?.demo_mode), accounts: data?.accounts || [], loaded: true };
+  } catch {
+    store.demo = { enabled: false, accounts: [], loaded: true };
+  }
+  if (!store.user) renderApp();
+}
+
+async function handleDemoLogin(userId, roleId) {
+  store.authBusy = true;
+  store.error = "";
+  renderApp();
+  try {
+    const sessionData = await demoLogin({ userId, roleId });
+    applySession(sessionData);
+    navigate("today");
+    toast(`Đã vào với vai trò ${store.activeRole?.name || ""} (chế độ trình diễn)`);
   } catch (error) {
     store.error = error.message;
     renderApp();
@@ -588,6 +800,7 @@ async function handleLogout() {
   store.error = warning;
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 }
 
 async function handleTaskUpdateSubmit(form) {
@@ -633,21 +846,28 @@ async function handleTaskUpdateSubmit(form) {
   }
 }
 
-function handleQuickAsk(presetQuestion) {
+// 3.4 – Hỏi tình hình: gửi câu hỏi lên API, kết quả hiển thị trong ô trả lời của trang Hôm nay
+async function handleQuickAsk(presetQuestion) {
   const input = $("#quick-ask-input");
-  const answerEl = $("#quick-ask-answer");
-  if (!input || !answerEl) return;
-
-  if (presetQuestion !== undefined) {
-    input.value = presetQuestion;
-  }
+  if (!input) return;
+  if (presetQuestion !== undefined) input.value = presetQuestion;
   const q = input.value.trim();
   if (!q) {
-    answerEl.textContent = "Vui lòng nhập nội dung câu hỏi hoặc chọn một gợi ý phía trên.";
+    store.quickAsk = { loading: false, result: null, error: "Vui lòng nhập câu hỏi hoặc chọn một gợi ý." };
+    renderApp();
     return;
   }
-  answerEl.textContent =
-    "Chức năng Hỏi tình hình đã hoàn thiện giao diện ở Sprint 1. Bộ máy tra cứu dữ liệu thực theo phân quyền sẽ được tích hợp ở Sprint 3.";
+  store.quickAsk = { loading: true, result: null, error: "", question: q };
+  renderApp();
+  try {
+    const result = await askQuestion(q);
+    store.quickAsk = { loading: false, result, error: "", question: q };
+  } catch (error) {
+    store.quickAsk = { loading: false, result: null, error: error.message || "Không trả lời được.", question: q };
+  }
+  renderApp();
+  const again = $("#quick-ask-input");
+  if (again) again.value = q;
 }
 
 /* ==========================================================================
@@ -666,6 +886,10 @@ document.addEventListener("click", (event) => {
   const action = target.dataset.action;
 
   switch (action) {
+    case "demo-login":
+      void handleDemoLogin(target.dataset.userId, target.dataset.roleId);
+      break;
+
     case "toggle-password":
       store.showPassword = !store.showPassword;
       renderApp();
@@ -673,6 +897,7 @@ document.addEventListener("click", (event) => {
 
     case "check-health":
       void refreshHealthStatus();
+      void loadDemoAccounts();
       break;
 
     case "nav":
@@ -752,6 +977,130 @@ document.addEventListener("click", (event) => {
       }
       break;
 
+    /* ---------------- Sprint 3 ---------------- */
+    case "toggle-assign-form":
+      store.tracking.formOpen = !store.tracking.formOpen;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "tracking-filter":
+      store.tracking.filters[target.dataset.key] =
+        store.tracking.filters[target.dataset.key] === target.dataset.value ? "" : target.dataset.value;
+      void loadTracking();
+      break;
+
+    case "tracking-reset":
+      store.tracking.filters = { fieldId: "", assigneeId: "", status: "", deadline: "", keyword: "" };
+      void loadTracking();
+      break;
+
+    case "briefing-preset":
+      briefingPreset(target.dataset.preset);
+      void loadBriefing({ withSummary: true });
+      break;
+
+    case "briefing-export":
+      downloadCsv(briefingSummaryCsvPath(store.briefing), `giao-ban_${store.briefing.from}_${store.briefing.to}.csv`)
+        .then(() => toast("Đã tải báo cáo CSV"))
+        .catch((error) => toast(error.message));
+      break;
+
+    case "briefing-export-report":
+      downloadCsv(briefingReportCsvPath(target.dataset.id), `bao-cao-giao-ban_${target.dataset.id}.csv`)
+        .then(() => toast("Đã tải báo cáo CSV"))
+        .catch((error) => toast(error.message));
+      break;
+
+    case "briefing-print":
+      window.print();
+      break;
+
+    case "briefing-open-report":
+      fetchBriefingReport(target.dataset.id)
+        .then((report) => {
+          store.briefing.report = report;
+          renderApp();
+          window.scrollTo(0, 0);
+        })
+        .catch((error) => toast(error.message));
+      break;
+
+    case "briefing-close-report":
+      store.briefing.report = null;
+      renderApp();
+      break;
+
+    case "meetings-scope":
+      store.meetings.scope = target.dataset.scope;
+      void loadMeetings();
+      break;
+
+    case "meeting-form-new":
+      store.meetings.formOpen = !(store.meetings.formOpen && !store.meetings.editing);
+      store.meetings.editing = null;
+      store.error = "";
+      renderApp();
+      break;
+
+    case "meeting-form-edit":
+      store.meetings.formOpen = true;
+      store.meetings.editing = store.meetings.detail;
+      store.error = "";
+      renderApp();
+      window.scrollTo(0, 0);
+      break;
+
+    case "meeting-form-close":
+      store.meetings.formOpen = false;
+      store.meetings.editing = null;
+      renderApp();
+      break;
+
+    case "open-meeting":
+      openDetail("meeting", { id: Number(target.dataset.id) });
+      break;
+
+    case "meeting-respond":
+      void runDocAction(
+        () => respondMeeting(store.meetings.detail.meeting_id, target.dataset.value),
+        target.dataset.value === "ACCEPTED" ? "Đã xác nhận tham dự" : "Đã báo vắng",
+      );
+      break;
+
+    case "quick-ask-open": {
+      const type = target.dataset.type;
+      const id = Number(target.dataset.id);
+      if (type === "TASK") openDetail("task", { id });
+      else if (type === "DOCUMENT") openDetail("doc", { id });
+      else if (type === "MEETING") openDetail("meeting", { id });
+      else if (type === "FIELD") {
+        store.tracking.filters = { fieldId: String(id), assigneeId: "", status: "", deadline: "", keyword: "" };
+        navigate("tracking");
+      }
+      break;
+    }
+
+    case "quick-ask-link": {
+      if (target.dataset.view === "tracking") {
+        store.tracking.filters = { fieldId: "", assigneeId: "", status: "", deadline: target.dataset.deadline || "", keyword: "" };
+      }
+      navigate(target.dataset.view, target.dataset.k ? { k: target.dataset.k } : {});
+      break;
+    }
+
+    case "handling-start":
+      void runDocAction(() => updateHandlingStatus(target.dataset.id, "IN_PROGRESS"), "Đã chuyển sang Đang xử lý");
+      break;
+
+    case "book-lock": {
+      const activate = target.dataset.active === "1";
+      const reason = window.prompt(activate ? "Lý do mở lại sổ:" : "Lý do khóa sổ:");
+      if (reason === null) break;
+      void runDocAction(() => setBookStatus(target.dataset.bookId, activate, reason), activate ? "Đã mở lại sổ" : "Đã khóa sổ");
+      break;
+    }
+
     case "reset-doc-filters":
       resetDocumentFilters();
       break;
@@ -821,6 +1170,8 @@ document.addEventListener("click", (event) => {
         navigate("appr");
       } else if (entityType === "EXTENSION") {
         navigate("extensions");
+      } else if (entityType === "MEETING" && entityId) {
+        openDetail("meeting", { id: entityId });
       }
       break;
     }
@@ -842,6 +1193,13 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const trackingFilterEl = event.target.closest("[data-tracking-filter]");
+  if (trackingFilterEl) {
+    store.tracking.filters[trackingFilterEl.dataset.trackingFilter] = trackingFilterEl.value;
+    void loadTracking();
+    return;
+  }
+
   const docFilterEl = event.target.closest("[data-doc-filter]");
   if (docFilterEl) {
     store.docFilters[docFilterEl.dataset.docFilter] = docFilterEl.value;
@@ -897,7 +1255,7 @@ document.addEventListener("submit", (event) => {
   event.preventDefault();
 
   const formType = form.dataset.form;
-  if (formType === "decide-approval" || formType === "decide-extension") {
+  if (formType === "decide-approval" || formType === "decide-extension" || formType === "meeting-status") {
     form.dataset.decision = event.submitter?.value || "APPROVE";
   }
   if (formType === "login") {
@@ -958,6 +1316,90 @@ document.addEventListener("submit", (event) => {
       return;
     }
     void runDocAction(() => uploadAttachment(form.dataset.id, file), "Đã tải tệp lên.");
+  } else if (formType === "assign-task") {
+    const v = Object.fromEntries(new FormData(form).entries());
+    void runDocAction(async () => {
+      const r = await assignTask({
+        title: v.title, field_id: Number(v.field_id), assignee_id: Number(v.assignee_id),
+        due_date: v.due_date, priority: v.priority, description: v.description || undefined,
+      });
+      store.tracking.formOpen = false;
+      return r;
+    }, "Đã giao việc và gửi thông báo cho người xử lý");
+  } else if (formType === "reassign-task") {
+    const v = Object.fromEntries(new FormData(form).entries());
+    void runDocAction(
+      () => reassignTask(form.dataset.id, {
+        new_assignee_id: Number(v.new_assignee_id), reason: v.reason,
+        new_due_date: v.new_due_date || undefined, row_ver: store.taskDetail?.rowVer,
+      }),
+      "Đã chuyển việc",
+    );
+  } else if (formType === "cancel-task") {
+    const reason = new FormData(form).get("reason");
+    if (!window.confirm("Hủy nhiệm vụ này? Thao tác không hoàn tác được.")) return;
+    void runDocAction(() => cancelTask(form.dataset.id, { reason, row_ver: store.taskDetail?.rowVer }), "Đã hủy việc");
+  } else if (formType === "briefing-load") {
+    const v = Object.fromEntries(new FormData(form).entries());
+    store.briefing.from = v.from;
+    store.briefing.to = v.to;
+    store.briefing.fieldId = v.field_id || "";
+    void loadBriefing({ withSummary: true });
+  } else if (formType === "briefing-save") {
+    const v = Object.fromEntries(new FormData(form).entries());
+    const b = store.briefing;
+    void runDocAction(async () => {
+      const report = await createBriefingReport({
+        title: v.title, from: b.from, to: b.to, field_id: b.fieldId || undefined, note: v.note, finalize: Boolean(v.finalize),
+      });
+      b.report = report;
+      return report;
+    }, (r) => (r?.status === "FINAL" ? "Đã lưu và chốt báo cáo giao ban" : "Đã lưu báo cáo giao ban (bản nháp)"));
+  } else if (formType === "briefing-finalize") {
+    const note = new FormData(form).get("note");
+    void runDocAction(async () => {
+      const report = await finalizeBriefingReport(form.dataset.id, note);
+      store.briefing.report = report;
+      return report;
+    }, "Đã chốt báo cáo giao ban");
+  } else if (formType === "save-meeting") {
+    const fd = new FormData(form);
+    const v = Object.fromEntries(fd.entries());
+    const participants = fd.getAll("participant").map((id) => ({ user_id: Number(id), role: fd.get(`role_${id}`) || "MEMBER" }));
+    const documentIds = String(v.document_ids || "").split(/[,;\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    const id = form.dataset.id ? Number(form.dataset.id) : null;
+    void runDocAction(async () => {
+      const saved = await saveMeeting(id, {
+        title: v.title, content: v.content, location: v.location, start_at: v.start_at, end_at: v.end_at,
+        chaired_by: Number(v.chaired_by), remind_before_minutes: Number(v.remind_before_minutes),
+        participants, document_ids: documentIds,
+      });
+      store.meetings.formOpen = false;
+      store.meetings.editing = null;
+      if (!id) {
+        store.view = "meeting";
+        store.params = { id: saved.meeting_id };
+        store.backStack = { view: "meetings", params: {}, filters: { ...store.filters } };
+      }
+      return saved;
+    }, id ? "Đã lưu lịch họp và báo thành phần dự họp" : "Đã lập lịch họp và gửi giấy mời");
+  } else if (formType === "meeting-status") {
+    const status = form.dataset.decision;
+    const note = new FormData(form).get("note");
+    if (status === "CANCELLED" && !window.confirm("Hủy cuộc họp và báo cho thành phần dự họp?")) return;
+    void runDocAction(() => setMeetingStatus(form.dataset.id, status, note), status === "DONE" ? "Đã ghi kết thúc cuộc họp" : "Đã hủy cuộc họp");
+  } else if (formType === "meeting-assign-task") {
+    const v = Object.fromEntries(new FormData(form).entries());
+    void runDocAction(
+      () => assignTask({
+        title: v.title, field_id: Number(v.field_id), assignee_id: Number(v.assignee_id),
+        due_date: v.due_date, meeting_id: Number(form.dataset.id),
+      }),
+      "Đã giao việc sau họp",
+    );
+  } else if (formType === "handling-done") {
+    const note = new FormData(form).get("note");
+    void runDocAction(() => updateHandlingStatus(form.dataset.id, "DONE", note), "Đã hoàn thành xử lý hồ sơ");
   } else if (formType === "decide-approval") {
     void handleApprovalDecision(form);
   } else if (formType === "decide-extension") {
@@ -981,6 +1423,7 @@ setUnauthorizedHandler((msg) => {
   store.error = msg || "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 });
 
 async function initialize() {
@@ -1004,6 +1447,7 @@ async function initialize() {
 
   renderApp();
   void refreshHealthStatus();
+  void loadDemoAccounts();
 }
 
 void initialize();

@@ -1,4 +1,5 @@
 const express = require("express");
+const meetingService = require("../services/meetingService");
 const { requireAuth } = require("../middleware/authMiddleware");
 const sprint1Service = require("../services/sprint1Service");
 const { sendSuccess } = require("../utils/apiResponse");
@@ -78,6 +79,8 @@ documentsRouter.get("/:id", async (req, res, next) => {
 
 notificationsRouter.get("/", async (req, res, next) => {
   try {
+    // 3.1 / 3.3: sinh cảnh báo hạn nhiệm vụ và nhắc lịch họp trước khi đọc (chống trùng bằng dedupe_key)
+    await meetingService.generateReminders().catch(() => null);
     const result = await sprint1Service.listNotifications({
       auth: req.auth,
       page: req.query.page,

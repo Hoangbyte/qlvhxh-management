@@ -8,7 +8,7 @@ import {
   getDocumentTypes,
   getLookupFields,
 } from "../services/documentService.js";
-import { store } from "../state/store.js";
+import { hasPermission, store } from "../state/store.js";
 import { formatDate } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
 import { securityPill } from "./incomingDocsPage.js";
@@ -19,6 +19,9 @@ export function renderRegistryPage() {
   const fields = getLookupFields();
   const docs = store.documentItems || [];
   const f = store.docFilters;
+  // Khóa sổ: Văn thư, Trưởng phòng (F09 / C); mở lại: chỉ Trưởng phòng
+  const canLock = hasPermission("F09_INCOMING_REGISTER", "C");
+  const canReopen = store.roleCode === "TP";
 
   return `<div class="book-cards" style="margin-bottom:18px">
     ${
@@ -40,6 +43,13 @@ export function renderRegistryPage() {
                   </div>
                   <div class="book-card-name">${esc(b.name)}</div>
                 </button>
+                ${
+                  canLock && (b.is_active || canReopen)
+                    ? `<div style="margin-top:8px"><button type="button" class="btn sm" data-action="book-lock"
+                        data-book-id="${b.book_id}" data-active="${b.is_active ? "0" : "1"}" ${store.docBusy ? "disabled" : ""}>
+                        ${b.is_active ? "Khóa sổ" : "Mở lại sổ"}</button></div>`
+                    : ""
+                }
               </div>`;
             })
             .join("")
