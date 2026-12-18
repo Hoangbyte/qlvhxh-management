@@ -53,7 +53,7 @@
 
 ## Ca SQL của Sprint 2 (chạy bằng SSMS, `04_demo_queries_and_tests.sql`)
 
-**Môi trường:** SSMS, CSDL `QLVHXH`, chạy bản `04_demo_queries_and_tests.sql` hiện có trên `develop`. Minh chứng: `docs/test-evidence/sql-tests.png` *(ảnh chụp tab Messages)*.
+**Môi trường:** SSMS, CSDL `QLVHXH`, chạy bản `04_demo_queries_and_tests.sql` hiện có trên `develop`. Minh chứng: `docs/test-evidence/sql-tests-1.png`, `docs/test-evidence/sql-tests-2.png` *(ảnh chụp tab Messages)*.
 **Tổng:** 17 ca: **15 PASS, 2 không chạy được** (TC12, TC22: lỗi cú pháp script, xem LỖI-10).
 
 ### Task 2.3.4
