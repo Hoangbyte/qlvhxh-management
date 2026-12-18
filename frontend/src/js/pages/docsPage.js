@@ -1,68 +1,68 @@
-import { DOC_HANDLING_STATUS, DOC_WORKFLOW_LABELS } from "../config/constants.js";
-import {
-  getDirectionDocuments,
-  getPendingApprovals,
-  getWaitingDocuments,
-} from "../services/docMockService.js";
-import { canApproveDocuments, isLeader, store } from "../state/store.js";
-import { addDaysFromToday, formatDate } from "../utils/date.js";
+/**
+ * Hồ sơ chờ xử lý / Văn bản cần chỉ đạo – dữ liệu từ /api/dashboard/waiting-documents
+ * và /api/dashboard/today/needs-direction (thay cho dữ liệu demo cũ).
+ */
+import { DOC_STATUS_LABELS, DOC_WORKFLOW_LABELS } from "../config/constants.js";
+import { isLeader, store } from "../state/store.js";
+import { formatDate } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
 
-function renderDocRow(doc) {
-  const isOverdue = doc.due !== null && doc.due < 0;
-  return `<button type="button" class="row" data-action="open-doc" data-id="${doc.id}">
-    <b>${esc(doc.sym)} ${doc.sec ? pill("Mật", "rd") : ""}</b>
+function daysUntil(dateText) {
+  if (!dateText) return null;
+  const [y, m, d] = String(dateText).slice(0, 10).split("-").map(Number);
+  const due = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((due - today) / 86400000);
+}
+
+/** Một dòng hồ sơ (dùng chung cho trang Hồ sơ chờ xử lý và trang Hôm nay). */
+export function renderWaitingDocRow(item) {
+  const left = daysUntil(item.due_date);
+  const isOverdue = left !== null && left < 0;
+  const isSecret = ["CONFIDENTIAL", "SECRET", "TOP_SECRET"].includes(item.security_level);
+  const reason = item.reason || DOC_WORKFLOW_LABELS[item.reason_code] || (item.handling_id ? "Cần chỉ đạo" : "");
+  return `<button type="button" class="row" data-action="open-doc" data-id="${Number(item.document_id)}">
+    <b>${esc(item.reference || `Văn bản #${item.document_id}`)} ${isSecret ? pill("Mật", "rd") : item.security_level === "RESTRICTED" ? pill("Hạn chế", "am") : ""}</b>
     ${
-      doc.due === null
+      left === null
         ? "<span></span>"
-        : pill(
-            isOverdue ? `Quá hạn ${-doc.due} ngày` : `Hạn ${formatDate(addDaysFromToday(doc.due))}`,
-            isOverdue ? "rd" : "",
-          )
+        : pill(isOverdue ? `Quá hạn ${-left} ngày` : `Hạn ${formatDate(String(item.due_date).slice(0, 10))}`, isOverdue ? "rd" : "")
     }
-    <span class="mu">${esc(doc.org)} · ${esc(doc.sum)} · ${esc(DOC_WORKFLOW_LABELS[doc.r] || doc.r)}</span>
-    <span>${pill(DOC_HANDLING_STATUS[doc.st] || doc.st, doc.st === "DOING" ? "am" : "")}</span>
+    <span class="mu">${esc(item.summary)}${reason ? ` · ${esc(reason)}` : ""}${item.from_user_name ? ` · Từ: ${esc(item.from_user_name)}` : ""}</span>
+    <span>${pill(DOC_STATUS_LABELS[item.status] || item.status || "", "")}</span>
   </button>`;
 }
 
 export function renderDocsPage() {
   const leader = isLeader();
   const isDirectionTab = store.params.k === "dir";
-  const userId = store.user.id;
-  const list = isDirectionTab
-    ? getDirectionDocuments(userId)
-    : getWaitingDocuments(userId);
+  const list = isDirectionTab ? store.directionDocs : store.waitingDocs;
 
   return `${
     leader
       ? `<div class="doc-tabs" role="tablist">
-          <button
-            type="button"
-            class="doc-tab ${!isDirectionTab ? "on" : ""}"
-            data-action="nav"
-            data-view="docs"
-          >
-            Hồ sơ chờ xử lý (${getWaitingDocuments(userId).length})
+          <button type="button" class="doc-tab ${!isDirectionTab ? "on" : ""}" data-action="nav" data-view="docs">
+            Hồ sơ chờ xử lý (${store.waitingTotal})
           </button>
-          <button
-            type="button"
-            class="doc-tab ${isDirectionTab ? "on" : ""}"
-            data-action="nav-docs-dir"
-          >
-            Văn bản cần chỉ đạo (${getDirectionDocuments(userId).length})
+          <button type="button" class="doc-tab ${isDirectionTab ? "on" : ""}" data-action="nav-docs-dir">
+            Văn bản cần chỉ đạo (${store.directionTotal})
           </button>
         </div>`
       : ""
   }
   <div class="pn">
+    ${store.documentsError ? `<div class="err" role="alert">${esc(store.documentsError)}</div>` : ""}
     ${
-      list.length
-        ? list.map(renderDocRow).join("")
-        : `<div class="empty">${
-            isDirectionTab
-              ? "Không có văn bản nào đang chờ ý kiến chỉ đạo."
-              : "Không có hồ sơ nào đang chờ bạn xử lý."
-          }</div>`
+      store.documentsLoading
+        ? '<div class="empty">Đang tải hồ sơ...</div>'
+        : list.length
+          ? list.map(renderWaitingDocRow).join("")
+          : `<div class="empty">${
+              isDirectionTab
+                ? "Không có văn bản nào đang chờ ý kiến chỉ đạo."
+                : "Không có hồ sơ nào đang chờ bạn xử lý."
+            }</div>`
     }
   </div>`;
 }

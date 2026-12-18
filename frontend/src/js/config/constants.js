@@ -95,7 +95,34 @@ export const EXTENSION_STATUS = {
 export const URGENCY_LABELS = {
   NORMAL: "Thường",
   URGENT: "Khẩn",
+  TOP_URGENT: "Thượng khẩn",
   EXPRESS: "Hỏa tốc",
+};
+
+/** Mức tiếp cận / độ mật (dbo.documents.security_level, đặc tả 2.1.1) */
+export const SECURITY_LABELS = {
+  NORMAL: "Thường",
+  RESTRICTED: "Hạn chế",
+  CONFIDENTIAL: "Mật",
+  SECRET: "Tối mật",
+  TOP_SECRET: "Tuyệt mật",
+};
+
+/** Phương thức nhận văn bản đến */
+export const RECEIVED_VIA_LABELS = {
+  POST: "Bưu chính",
+  EMAIL: "Thư điện tử",
+  SYSTEM: "Trục liên thông",
+  HAND: "Nhận trực tiếp",
+  FAX: "Fax",
+};
+
+/** Loại xử lý trong document_handlings */
+export const HANDLING_TYPE_LABELS = {
+  DIRECTION: "Trình chỉ đạo",
+  MAIN: "Xử lý chính",
+  COORDINATE: "Phối hợp",
+  INFO: "Để biết",
 };
 
 export const DOC_STATUS_LABELS = {

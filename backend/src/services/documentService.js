@@ -1,11 +1,13 @@
 const { sql, getPool } = require("../config/db");
 const { AppError } = require("../utils/apiResponse");
+const { bufferToHex, hexToBuffer } = require("../utils/workflowHelpers");
 
 const MAX_SQL_INT = 2147483647;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_DIRECTIONS = new Set(["IN", "OUT"]);
 const VALID_SECURITY_LEVELS = new Set([
   "NORMAL",
+  "RESTRICTED",
   "CONFIDENTIAL",
   "SECRET",
   "TOP_SECRET",
@@ -210,10 +212,17 @@ async function searchDocuments({
   status,
   dateFrom,
   dateTo,
+  urgency,
+  bookId,
+  year,
   page = 1,
   pageSize = 20,
 }) {
   const normalizedDirection = normalizeDirection(direction);
+  // 2.1.4: lọc thêm theo độ khẩn, sổ, năm (sp_search_documents của 2.1.2 đã hỗ trợ)
+  const normalizedUrgencyFilter = normalizeUrgency(urgency, null);
+  const parsedBookId = parseOptionalPositiveInt(bookId, "Mã sổ văn bản (book_id)");
+  const parsedYear = parseOptionalYear(year, "Năm");
   const parsedBookNumber = parseOptionalPositiveInt(bookNumber, "Số văn bản");
   const parsedOrgId = parseOptionalPositiveInt(orgId, "Cơ quan ban hành");
   const parsedFieldId = parseOptionalPositiveInt(fieldId, "Mã lĩnh vực");
@@ -273,6 +282,9 @@ async function searchDocuments({
     .input("date_to", sql.Date, parsedDateTo)
     .input("page", sql.Int, p)
     .input("page_size", sql.Int, ps)
+    .input("urgency", sql.VarChar(10), normalizedUrgencyFilter)
+    .input("book_id", sql.Int, parsedBookId)
+    .input("year", sql.SmallInt, parsedYear)
     .execute("dbo.sp_search_documents");
 
   const rows = result.recordset || [];
@@ -287,6 +299,20 @@ async function searchDocuments({
       total_rows: totalRows,
     },
   };
+}
+
+// 2.1.4 / 2.2.3: danh mục cho biểu mẫu giao diện (loại văn bản, cơ quan ban hành, lĩnh vực),
+// để frontend không phải tự khai báo mã cứng lệch với CSDL.
+async function listDocumentLookups({ userId, roleId }) {
+  const pool = await getPool();
+  await assertDocumentSearchPermission(pool, userId, roleId);
+  const result = await pool.request().query(`
+    SELECT doc_type_id, code, name, abbreviation FROM dbo.document_types ORDER BY doc_type_id;
+    SELECT org_id, name, short_name, org_type FROM dbo.organizations WHERE is_active = 1 ORDER BY org_id;
+    SELECT field_id, code, name FROM dbo.fields WHERE is_active = 1 ORDER BY field_id;
+  `);
+  const [docTypes = [], organizations = [], fields = []] = result.recordsets || [];
+  return { doc_types: docTypes, organizations, fields };
 }
 
 async function listDocumentBooks({ userId, roleId, direction, bookYear }) {
@@ -392,6 +418,8 @@ async function getDocumentDetail({ userId, roleId, documentId }) {
              d.security_level, d.urgency, d.status, d.due_date,
              d.current_version_no, d.issued_at, d.issued_by, ui.full_name AS issued_by_name,
              d.created_by, uc.full_name AS created_by_name, d.created_at,
+             d.access_class, d.state_secret_level, d.page_count, d.copy_count,
+             d.received_via, d.note, d.verification_note, d.registered_at, d.row_ver,
              v.can_download, v.is_related
       FROM dbo.documents d
       JOIN dbo.fn_visible_documents(@user_id, @role_id) v ON v.document_id = d.document_id
@@ -407,25 +435,13 @@ async function getDocumentDetail({ userId, roleId, documentId }) {
 
   const doc = docRes.recordset?.[0];
   if (!doc) {
-    const existsRes = await pool
-      .request()
-      .input("document_id", sql.Int, docId)
-      .query("SELECT document_id FROM dbo.documents WHERE document_id = @document_id");
-
-    if (!existsRes.recordset?.[0]) {
-      throw new AppError(
-        404,
-        "NOT_FOUND",
-        "Không tìm thấy văn bản.",
-        50404,
-      );
-    }
-
+    // LỖI-09 (đặc tả §1.3): không tồn tại hoặc ngoài quyền xem đều trả 404,
+    // để người ngoài quyền không dò được văn bản mật nào đang tồn tại.
     throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền xem chi tiết văn bản này.",
-      50403,
+      404,
+      "NOT_FOUND",
+      "Không tìm thấy văn bản hoặc bạn không có quyền xem.",
+      50404,
     );
   }
 
@@ -478,6 +494,7 @@ async function getDocumentDetail({ userId, roleId, documentId }) {
 
   return {
     ...doc,
+    row_ver: doc.row_ver ? bufferToHex(doc.row_ver) : null,
     reference,
     doc_type_name: docTypeName,
     document_type_name: documentTypeName,
@@ -493,6 +510,126 @@ async function getDocumentDetail({ userId, roleId, documentId }) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// 2.1.3 – Văn bản đến. Mọi thao tác ghi đi qua thủ tục CSDL của 2.1.2:
+//   sp_receive_incoming  (tiếp nhận: chống trùng, bắt xác minh khi thiếu số/ngày,
+//                         ghi lần nhận, ghi nhật ký, tùy chọn vào sổ luôn)
+//   sp_update_incoming   (sửa: khóa trường định danh sau khi vào sổ, bắt lý do,
+//                         kiểm tra row_ver chống ghi đè)
+//   sp_verify_incoming   (xác minh văn bản thiếu số ký hiệu / ngày)
+//   sp_register_incoming (vào sổ: tự chọn sổ đến, request_key chống cấp số 2 lần)
+// Thủ tục tự kiểm quyền, kiểm trạng thái và THROW 50400/50403/50404/50409.
+// ---------------------------------------------------------------------------
+
+const VALID_RECEIVED_VIA = new Set(["POST", "EMAIL", "HAND", "SYSTEM", "FAX"]);
+const VALID_ACCESS_CLASSES = new Set(["PUBLIC", "RESTRICTED"]);
+const VALID_SECRET_LEVELS = new Set(["NONE", "CONFIDENTIAL", "SECRET", "TOP_SECRET"]);
+const REQUEST_KEY_REGEX = /^[A-Za-z0-9._:-]{8,64}$/;
+
+// Đặc tả 2.1.1 tách "mức tiếp cận" (PUBLIC/RESTRICTED) và "độ mật nhà nước"
+// (NONE/CONFIDENTIAL/SECRET/TOP_SECRET). API vẫn nhận security_level kiểu cũ để
+// không làm gãy giao diện Sprint 1; nếu gửi access_class/state_secret_level thì ưu tiên.
+function resolveClassification({ securityLevel, accessClass, stateSecretLevel }, fallbackToDefault) {
+  const access =
+    accessClass === undefined || accessClass === null || accessClass === ""
+      ? null
+      : String(accessClass).trim().toUpperCase();
+  const secret =
+    stateSecretLevel === undefined || stateSecretLevel === null || stateSecretLevel === ""
+      ? null
+      : String(stateSecretLevel).trim().toUpperCase();
+  if (access !== null && !VALID_ACCESS_CLASSES.has(access)) {
+    throw new AppError(400, "BAD_REQUEST", "Mức tiếp cận (access_class) không hợp lệ.", 50400);
+  }
+  if (secret !== null && !VALID_SECRET_LEVELS.has(secret)) {
+    throw new AppError(400, "BAD_REQUEST", "Độ mật (state_secret_level) không hợp lệ.", 50400);
+  }
+  if (access !== null || secret !== null) {
+    return { accessClass: access, stateSecretLevel: secret };
+  }
+
+  const level = normalizeSecurityLevel(securityLevel, null);
+  if (level === null) {
+    return fallbackToDefault
+      ? { accessClass: "PUBLIC", stateSecretLevel: "NONE" }
+      : { accessClass: null, stateSecretLevel: null };
+  }
+  if (level === "NORMAL") return { accessClass: "PUBLIC", stateSecretLevel: "NONE" };
+  if (level === "RESTRICTED") return { accessClass: "RESTRICTED", stateSecretLevel: "NONE" };
+  return { accessClass: "PUBLIC", stateSecretLevel: level };
+}
+
+function parseOptionalDateTime(value, fieldName) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const parsed = new Date(value);
+  if (typeof value !== "string" || Number.isNaN(parsed.getTime())) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldName} không hợp lệ.`, 50400);
+  }
+  return parsed;
+}
+
+function parseOptionalSmallInt(value, fieldName) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const text = String(value).trim();
+  if (!/^[1-9]\d{0,4}$/.test(text) || Number(text) > 32767) {
+    throw new AppError(400, "BAD_REQUEST", `${fieldName} phải là số nguyên dương.`, 50400);
+  }
+  return Number(text);
+}
+
+function parseReceivedVia(value) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const normalized = String(value).trim().toUpperCase();
+  if (!VALID_RECEIVED_VIA.has(normalized)) {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Phương thức nhận không hợp lệ (POST, EMAIL, HAND, SYSTEM, FAX).",
+      50400,
+    );
+  }
+  return normalized;
+}
+
+function parseRequestKey(value) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  if (typeof value !== "string" || !REQUEST_KEY_REGEX.test(value.trim())) {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Khóa yêu cầu (request_key) phải dài 8–64 ký tự chữ, số hoặc . _ : -",
+      50400,
+    );
+  }
+  return value.trim();
+}
+
+function parseBoolean(value) {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+async function getIncomingState(pool, documentId) {
+  const res = await pool
+    .request()
+    .input("document_id", sql.Int, documentId)
+    .query(`
+      SELECT document_id, status, book_id, book_number, row_ver
+      FROM dbo.documents
+      WHERE document_id = @document_id
+    `);
+  const row = res.recordset?.[0];
+  if (!row) return null;
+  return { ...row, row_ver: bufferToHex(row.row_ver) };
+}
+
 async function createIncomingDocument({
   userId,
   roleId,
@@ -504,142 +641,111 @@ async function createIncomingDocument({
   issuedDate,
   receivedAt,
   signerName,
-  securityLevel = "NORMAL",
+  securityLevel,
+  accessClass,
+  stateSecretLevel,
   urgency = "NORMAL",
   dueDate,
+  pageCount,
+  copyCount,
+  receivedVia,
+  note,
+  verificationNote,
+  addReceiptIfDuplicate,
+  register,
+  bookId,
+  requestKey,
   ipAddress = null,
 }) {
   const parsedDocTypeId = parseRequiredPositiveInt(docTypeId, "Loại văn bản (doc_type_id)");
   const parsedFieldId = parseRequiredPositiveInt(fieldId, "Lĩnh vực (field_id)");
-  const cleanSummary = normalizeOptionalString(summary, 500, "Trích yếu");
-  if (!cleanSummary) {
-    throw new AppError(
-      400,
-      "BAD_REQUEST",
-      "Thiếu thông tin bắt buộc (doc_type_id, summary, field_id).",
-      50400,
-    );
-  }
-
-  const parsedIssuingOrgId = parseOptionalPositiveInt(
+  const parsedIssuingOrgId = parseRequiredPositiveInt(
     issuingOrgId,
     "Cơ quan ban hành (issuing_org_id)",
   );
-  const parsedIssuedDate = parseIsoDate(issuedDate, "Ngày ban hành (issued_date)");
-  const parsedDueDate = parseIsoDate(dueDate, "Hạn xử lý (due_date)");
-  const cleanSymbol = normalizeOptionalString(symbol, 60, "Số ký hiệu");
-  const cleanSignerName = normalizeOptionalString(signerName, 100, "Người ký");
-  const normalizedSecurityLevel = normalizeSecurityLevel(securityLevel, "NORMAL");
-  const normalizedUrgency = normalizeUrgency(urgency, "NORMAL");
-
-  let parsedReceivedAt = new Date();
-  if (receivedAt !== undefined && receivedAt !== null && receivedAt !== "") {
-    parsedReceivedAt = new Date(receivedAt);
-    if (Number.isNaN(parsedReceivedAt.getTime())) {
-      throw new AppError(
-        400,
-        "BAD_REQUEST",
-        "Thời gian tiếp nhận (received_at) không hợp lệ.",
-        50400,
-      );
-    }
+  const cleanSummary = normalizeOptionalString(summary, 500, "Trích yếu");
+  if (!cleanSummary) {
+    throw new AppError(400, "BAD_REQUEST", "Trích yếu không được để trống.", 50400);
   }
+  const classification = resolveClassification(
+    { securityLevel, accessClass, stateSecretLevel },
+    true,
+  );
 
   const pool = await getPool();
-  const permRes = await pool
+  const result = await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
-    .query(`
-      SELECT CASE WHEN dbo.fn_has_permission(@user_id, @role_id, 'F09_INCOMING_REGISTER', 'S') = 1
-                    OR dbo.fn_has_permission(@user_id, @role_id, 'F09_INCOMING_REGISTER', 'C') = 1
-                  THEN 1 ELSE 0 END AS allowed
-    `);
-
-  if (!permRes.recordset?.[0]?.allowed) {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Vai trò hiện tại không có quyền tiếp nhận văn bản đến.",
-      50403,
-    );
-  }
-
-  const insertRes = await pool
-    .request()
-    .input("symbol", sql.NVarChar(60), cleanSymbol)
     .input("doc_type_id", sql.Int, parsedDocTypeId)
-    .input("summary", sql.NVarChar(500), cleanSummary)
     .input("field_id", sql.Int, parsedFieldId)
+    .input("summary", sql.NVarChar(500), cleanSummary)
     .input("issuing_org_id", sql.Int, parsedIssuingOrgId)
-    .input("issued_date", sql.Date, parsedIssuedDate)
-    .input("received_at", sql.DateTime2(0), parsedReceivedAt)
-    .input("signer_name", sql.NVarChar(100), cleanSignerName)
-    .input("security_level", sql.VarChar(12), normalizedSecurityLevel)
-    .input("urgency", sql.VarChar(10), normalizedUrgency)
-    .input("due_date", sql.Date, parsedDueDate)
-    .input("created_by", sql.Int, userId)
-    .query(`
-      -- Bảng documents có trigger (2.1.2) nên OUTPUT phải ghi vào biến bảng.
-      DECLARE @out TABLE (document_id INT, status VARCHAR(20), received_at DATETIME2(0));
-      INSERT INTO dbo.documents (
-        direction, symbol, doc_type_id, summary, field_id, issuing_org_id,
-        issued_date, received_at, signer_name, security_level, urgency,
-        status, due_date, created_by
-      )
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.received_at INTO @out
-      VALUES (
-        'IN', @symbol, @doc_type_id, @summary, @field_id, @issuing_org_id,
-        @issued_date, @received_at, @signer_name, @security_level, @urgency,
-        'RECEIVED', @due_date, @created_by
-      );
-      SELECT document_id, status, received_at FROM @out;
-    `);
-
-  const created = insertRes.recordset[0];
-  await pool
-    .request()
-    .input("user_id", sql.Int, userId)
-    .input("role_id", sql.Int, roleId)
-    .input("action", sql.VarChar(20), "CREATE")
-    .input("entity_type", sql.VarChar(12), "DOCUMENT")
-    .input("entity_id", sql.Int, created.document_id)
+    .input("symbol", sql.NVarChar(60), normalizeOptionalString(symbol, 60, "Số ký hiệu"))
+    .input("issued_date", sql.Date, parseIsoDate(issuedDate, "Ngày văn bản (issued_date)"))
+    .input("received_at", sql.DateTime2(0), parseOptionalDateTime(receivedAt, "Thời gian tiếp nhận (received_at)"))
+    .input("signer_name", sql.NVarChar(100), normalizeOptionalString(signerName, 100, "Người ký"))
+    .input("access_class", sql.VarChar(15), classification.accessClass)
+    .input("state_secret_level", sql.VarChar(15), classification.stateSecretLevel)
+    .input("urgency", sql.VarChar(10), normalizeUrgency(urgency, "NORMAL"))
+    .input("due_date", sql.Date, parseIsoDate(dueDate, "Hạn xử lý (due_date)"))
+    .input("page_count", sql.SmallInt, parseOptionalSmallInt(pageCount, "Số tờ"))
+    .input("copy_count", sql.SmallInt, parseOptionalSmallInt(copyCount, "Số bản"))
+    .input("received_via", sql.VarChar(10), parseReceivedVia(receivedVia))
+    .input("note", sql.NVarChar(500), normalizeOptionalString(note, 500, "Ghi chú"))
     .input(
-      "detail",
-      sql.NVarChar(sql.MAX),
-      JSON.stringify({ event: "CREATE_INCOMING", symbol: cleanSymbol, summary: cleanSummary }),
+      "verification_note",
+      sql.NVarChar(500),
+      normalizeOptionalString(verificationNote, 500, "Lý do cần xác minh"),
     )
+    .input("add_receipt_if_duplicate", sql.Bit, parseBoolean(addReceiptIfDuplicate))
+    .input("register", sql.Bit, parseBoolean(register))
+    .input("book_id", sql.Int, parseOptionalPositiveInt(bookId, "Mã sổ văn bản (book_id)"))
+    .input("request_key", sql.VarChar(64), parseRequestKey(requestKey))
     .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
-    .execute("dbo.sp_write_audit");
+    .output("document_id", sql.Int)
+    .output("book_number", sql.Int)
+    .output("is_duplicate", sql.Bit)
+    .execute("dbo.sp_receive_incoming");
 
-  return created;
+  const documentIdOut = result.output.document_id;
+  const state = await getIncomingState(pool, documentIdOut);
+  return {
+    document_id: documentIdOut,
+    status: state?.status ?? null,
+    book_id: state?.book_id ?? null,
+    book_number: result.output.book_number ?? state?.book_number ?? null,
+    is_duplicate: Boolean(result.output.is_duplicate),
+    row_ver: state?.row_ver ?? null,
+  };
 }
 
 async function updateIncomingDocument({
   userId,
   roleId,
   documentId,
+  rowVer,
+  reason,
   symbol,
   docTypeId,
   summary,
   fieldId,
   issuingOrgId,
   issuedDate,
+  receivedAt,
   signerName,
   securityLevel,
+  accessClass,
+  stateSecretLevel,
   urgency,
   dueDate,
+  pageCount,
+  copyCount,
+  receivedVia,
+  note,
   ipAddress = null,
 }) {
   const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
-  const parsedDocTypeId = parseOptionalPositiveInt(docTypeId, "Loại văn bản (doc_type_id)");
-  const parsedFieldId = parseOptionalPositiveInt(fieldId, "Lĩnh vực (field_id)");
-  const parsedIssuingOrgId = parseOptionalPositiveInt(
-    issuingOrgId,
-    "Cơ quan ban hành (issuing_org_id)",
-  );
-  const parsedIssuedDate = parseIsoDate(issuedDate, "Ngày ban hành (issued_date)");
-  const parsedDueDate = parseIsoDate(dueDate, "Hạn xử lý (due_date)");
 
   let cleanSummary = null;
   if (summary !== undefined && summary !== null) {
@@ -648,143 +754,91 @@ async function updateIncomingDocument({
       throw new AppError(400, "BAD_REQUEST", "Trích yếu không được để trống.", 50400);
     }
   }
-
-  const cleanSymbol = normalizeOptionalString(symbol, 60, "Số ký hiệu");
-  const cleanSignerName = normalizeOptionalString(signerName, 100, "Người ký");
-  const normalizedSecurityLevel = normalizeSecurityLevel(securityLevel, null);
-  const normalizedUrgency = normalizeUrgency(urgency, null);
+  const classification = resolveClassification(
+    { securityLevel, accessClass, stateSecretLevel },
+    false,
+  );
 
   const pool = await getPool();
-
-  const permRes = await pool
-    .request()
-    .input("user_id", sql.Int, userId)
-    .input("role_id", sql.Int, roleId)
-    .query(`
-      SELECT CASE WHEN dbo.fn_has_permission(@user_id, @role_id, 'F09_INCOMING_REGISTER', 'S') = 1
-                    OR dbo.fn_has_permission(@user_id, @role_id, 'F09_INCOMING_REGISTER', 'C') = 1
-                  THEN 1 ELSE 0 END AS allowed
-    `);
-
-  if (!permRes.recordset?.[0]?.allowed) {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Vai trò hiện tại không có quyền sửa văn bản đến.",
-      50403,
-    );
-  }
-
-  const stateRes = await pool
-    .request()
-    .input("user_id", sql.Int, userId)
-    .input("role_id", sql.Int, roleId)
-    .input("document_id", sql.Int, docId)
-    .query(`
-      SELECT d.document_id, d.status,
-             CASE WHEN vd.document_id IS NOT NULL THEN 1 ELSE 0 END AS is_visible
-      FROM dbo.documents d
-      LEFT JOIN dbo.fn_visible_documents(@user_id, @role_id) vd ON vd.document_id = d.document_id
-      WHERE d.document_id = @document_id AND d.direction = 'IN'
-    `);
-
-  const currentDoc = stateRes.recordset?.[0];
-  if (!currentDoc) {
-    throw new AppError(
-      404,
-      "NOT_FOUND",
-      "Không tìm thấy văn bản đến.",
-      50404,
-    );
-  }
-  if (!currentDoc.is_visible) {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền sửa văn bản đến này.",
-      50403,
-    );
-  }
-  if (currentDoc.status === "COMPLETED") {
-    throw new AppError(
-      409,
-      "CONFLICT",
-      "Văn bản đã hoàn thành, không thể chỉnh sửa.",
-      50409,
-    );
-  }
-
-  const updateRes = await pool
-    .request()
-    .input("document_id", sql.Int, docId)
-    .input("symbol", sql.NVarChar(60), cleanSymbol)
-    .input("doc_type_id", sql.Int, parsedDocTypeId)
-    .input("summary", sql.NVarChar(500), cleanSummary)
-    .input("field_id", sql.Int, parsedFieldId)
-    .input("issuing_org_id", sql.Int, parsedIssuingOrgId)
-    .input("issued_date", sql.Date, parsedIssuedDate)
-    .input("signer_name", sql.NVarChar(100), cleanSignerName)
-    .input("security_level", sql.VarChar(12), normalizedSecurityLevel)
-    .input("urgency", sql.VarChar(10), normalizedUrgency)
-    .input("due_date", sql.Date, parsedDueDate)
-    .input("updated_by", sql.Int, userId)
-    .query(`
-      -- Bảng documents có trigger (2.1.2) nên OUTPUT phải ghi vào biến bảng.
-      DECLARE @out TABLE (document_id INT, status VARCHAR(20), updated_at DATETIME2(0));
-      UPDATE dbo.documents
-      SET symbol         = COALESCE(@symbol, symbol),
-          doc_type_id    = COALESCE(@doc_type_id, doc_type_id),
-          summary        = COALESCE(@summary, summary),
-          field_id       = COALESCE(@field_id, field_id),
-          issuing_org_id = COALESCE(@issuing_org_id, issuing_org_id),
-          issued_date    = COALESCE(@issued_date, issued_date),
-          signer_name    = COALESCE(@signer_name, signer_name),
-          security_level = COALESCE(@security_level, security_level),
-          urgency        = COALESCE(@urgency, urgency),
-          due_date       = COALESCE(@due_date, due_date),
-          updated_by     = @updated_by,
-          updated_at     = SYSDATETIME()
-      OUTPUT INSERTED.document_id, INSERTED.status, INSERTED.updated_at INTO @out
-      WHERE document_id = @document_id AND direction = 'IN' AND status <> 'COMPLETED';
-      SELECT document_id, status, updated_at FROM @out;
-    `);
-
-  if (!updateRes.recordset?.[0]) {
-    throw new AppError(
-      409,
-      "CONFLICT",
-      "Trạng thái văn bản vừa thay đổi, không thể chỉnh sửa.",
-      50409,
-    );
-  }
-
   await pool
     .request()
     .input("user_id", sql.Int, userId)
     .input("role_id", sql.Int, roleId)
-    .input("action", sql.VarChar(20), "UPDATE")
-    .input("entity_type", sql.VarChar(12), "DOCUMENT")
-    .input("entity_id", sql.Int, docId)
+    .input("document_id", sql.Int, docId)
+    .input("row_ver", sql.VarBinary(8), hexToBuffer(rowVer))
+    .input("reason", sql.NVarChar(500), normalizeOptionalString(reason, 500, "Lý do hiệu chỉnh"))
+    .input("doc_type_id", sql.Int, parseOptionalPositiveInt(docTypeId, "Loại văn bản (doc_type_id)"))
+    .input("field_id", sql.Int, parseOptionalPositiveInt(fieldId, "Lĩnh vực (field_id)"))
+    .input("summary", sql.NVarChar(500), cleanSummary)
     .input(
-      "detail",
-      sql.NVarChar(sql.MAX),
-      JSON.stringify({
-        event: "UPDATE_INCOMING",
-        symbol: cleanSymbol,
-        summary: cleanSummary,
-        field_id: parsedFieldId,
-        due_date: parsedDueDate,
-      }),
+      "issuing_org_id",
+      sql.Int,
+      parseOptionalPositiveInt(issuingOrgId, "Cơ quan ban hành (issuing_org_id)"),
     )
+    .input("symbol", sql.NVarChar(60), normalizeOptionalString(symbol, 60, "Số ký hiệu"))
+    .input("issued_date", sql.Date, parseIsoDate(issuedDate, "Ngày văn bản (issued_date)"))
+    .input("received_at", sql.DateTime2(0), parseOptionalDateTime(receivedAt, "Thời gian tiếp nhận (received_at)"))
+    .input("signer_name", sql.NVarChar(100), normalizeOptionalString(signerName, 100, "Người ký"))
+    .input("access_class", sql.VarChar(15), classification.accessClass)
+    .input("state_secret_level", sql.VarChar(15), classification.stateSecretLevel)
+    .input("urgency", sql.VarChar(10), normalizeUrgency(urgency, null))
+    .input("due_date", sql.Date, parseIsoDate(dueDate, "Hạn xử lý (due_date)"))
+    .input("page_count", sql.SmallInt, parseOptionalSmallInt(pageCount, "Số tờ"))
+    .input("copy_count", sql.SmallInt, parseOptionalSmallInt(copyCount, "Số bản"))
+    .input("received_via", sql.VarChar(10), parseReceivedVia(receivedVia))
+    .input("note", sql.NVarChar(500), normalizeOptionalString(note, 500, "Ghi chú"))
     .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
-    .execute("dbo.sp_write_audit");
+    .execute("dbo.sp_update_incoming");
 
-  return updateRes.recordset[0];
+  const state = await getIncomingState(pool, docId);
+  return {
+    document_id: docId,
+    status: state?.status ?? null,
+    row_ver: state?.row_ver ?? null,
+  };
 }
 
-async function registerIncomingDocument({ userId, roleId, documentId, bookId }) {
+async function verifyIncomingDocument({
+  userId,
+  roleId,
+  documentId,
+  verificationNote,
+  symbol,
+  issuedDate,
+  ipAddress = null,
+}) {
   const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
-  const parsedBookId = parseRequiredPositiveInt(bookId, "Mã sổ văn bản (book_id)");
+  const pool = await getPool();
+  await pool
+    .request()
+    .input("user_id", sql.Int, userId)
+    .input("role_id", sql.Int, roleId)
+    .input("document_id", sql.Int, docId)
+    .input(
+      "verification_note",
+      sql.NVarChar(500),
+      normalizeOptionalString(verificationNote, 500, "Kết quả xác minh"),
+    )
+    .input("symbol", sql.NVarChar(60), normalizeOptionalString(symbol, 60, "Số ký hiệu"))
+    .input("issued_date", sql.Date, parseIsoDate(issuedDate, "Ngày văn bản (issued_date)"))
+    .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
+    .execute("dbo.sp_verify_incoming");
+
+  const state = await getIncomingState(pool, docId);
+  return { document_id: docId, status: state?.status ?? null, row_ver: state?.row_ver ?? null };
+}
+
+async function registerIncomingDocument({
+  userId,
+  roleId,
+  documentId,
+  bookId,
+  requestKey,
+  ipAddress = null,
+}) {
+  const docId = parseRequiredPositiveInt(documentId, "Mã văn bản");
+  // book_id bỏ trống: thủ tục tự chọn sổ đến (thường / mật) của năm nhận.
+  const parsedBookId = parseOptionalPositiveInt(bookId, "Mã sổ văn bản (book_id)");
 
   const pool = await getPool();
   const result = await pool
@@ -793,14 +847,17 @@ async function registerIncomingDocument({ userId, roleId, documentId, bookId }) 
     .input("role_id", sql.Int, roleId)
     .input("document_id", sql.Int, docId)
     .input("book_id", sql.Int, parsedBookId)
+    .input("request_key", sql.VarChar(64), parseRequestKey(requestKey))
+    .input("ip_address", sql.VarChar(45), normalizeIp(ipAddress))
     .output("book_number", sql.Int)
     .execute("dbo.sp_register_incoming");
 
+  const state = await getIncomingState(pool, docId);
   return {
     document_id: docId,
-    book_id: parsedBookId,
+    book_id: state?.book_id ?? parsedBookId,
     book_number: result.output.book_number,
-    status: "REGISTERED",
+    status: state?.status ?? "REGISTERED",
   };
 }
 // ---------------------------------------------------------------------------
@@ -1080,12 +1137,14 @@ async function issueOutgoingDocument({ userId, roleId, documentId, bookId, ipAdd
 module.exports = {
   searchDocuments,
   listDocumentBooks,
+  listDocumentLookups,
   listIncomingRegister,
   listOutgoingRegister,
   getDocumentDetail,
   createIncomingDocument,
   updateIncomingDocument,
   registerIncomingDocument,
+  verifyIncomingDocument,
   createOutgoingDraft,
   updateOutgoingDraft,
   listDocumentVersions,

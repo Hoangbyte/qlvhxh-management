@@ -214,15 +214,28 @@ function createSeedDatabaseState() {
             };
           }
 
-          if (text.includes("UPDATE dbo.users SET failed_login_count = @failed_count")) {
+          // LỖI-02/05: câu UPDATE nguyên tử tăng bộ đếm sai (mô phỏng logic SQL).
+          if (text.includes("SET @next = u.failed_login_count = x.next_count")) {
             const u = users.find((x) => x.user_id === params.user_id);
-            if (u) {
-              u.failed_login_count = params.failed_count;
-              u.locked_until = text.includes("DATEADD(MINUTE, @lock_minutes")
-                ? new Date(Date.now() + params.lock_minutes * 60_000)
-                : null;
+            const now = Date.now();
+            if (!u || (u.locked_until && u.locked_until.getTime() > now)) {
+              return { recordset: [{ failed_login_count: null }] };
             }
-            return { recordset: [] };
+            let next;
+            if (u.locked_until && u.locked_until.getTime() <= now) next = 1;
+            else if (
+              u.failed_login_count > 0 &&
+              u.updated_at &&
+              u.updated_at.getTime() < now - params.reset_minutes * 60_000
+            ) next = 1;
+            else next = Math.min(u.failed_login_count + 1, 255);
+            u.failed_login_count = next;
+            u.locked_until =
+              next >= params.max_failed
+                ? new Date(now + params.lock_minutes * 60_000)
+                : null;
+            u.updated_at = new Date(now);
+            return { recordset: [{ failed_login_count: next }] };
           }
 
           if (text.includes("UPDATE dbo.users SET failed_login_count = 0")) {
@@ -562,6 +575,40 @@ describe("Auth API (Task 1.2.1)", () => {
       body: JSON.stringify({ username: "cv.yte", password: "Demo@123" }),
     });
     assert.equal(resAfterLock.status, 403);
+  });
+
+  const postLogin = (username, password) =>
+    fetch(`${testServer.baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+
+  it("3b. LỖI-04: tên đăng nhập không tồn tại không bị ghi nguyên văn vào nhật ký", async () => {
+    const res = await postLogin("MatKhauToiGoNham", "x");
+    assert.equal(res.status, 401);
+    const log = state.auditLogs.at(-1);
+    assert.equal(log.action, "LOGIN_FAILED");
+    assert.ok(!String(log.detail).includes("MatKhauToiGoNham"));
+    assert.match(String(log.detail), /USER_NOT_FOUND/);
+  });
+
+  it("3c. LỖI-03: tài khoản bị vô hiệu hóa + sai mật khẩu trả 401 chung, không lộ tình trạng", async () => {
+    state.users.find((u) => u.username === "cv.khcn").is_active = false;
+    const wrong = await postLogin("cv.khcn", "wrong");
+    assert.equal(wrong.status, 401);
+    const right = await postLogin("cv.khcn", "Demo@123");
+    assert.equal(right.status, 403);
+  });
+
+  it("3d. LỖI-05: lần sai cũ quá FAILED_LOGIN_RESET_MIN phút thì đếm lại từ 1", async () => {
+    const u = state.users.find((x) => x.username === "cv.vhxh");
+    u.failed_login_count = 4;
+    u.updated_at = new Date(Date.now() - 2 * 60 * 60_000); // 2 giờ trước
+    const res = await postLogin("cv.vhxh", "wrong");
+    assert.equal(res.status, 401);
+    assert.equal(u.failed_login_count, 1);
+    assert.equal(u.locked_until, null);
   });
 
   it("4. Thiếu username hoặc password trả 400 BAD_REQUEST (sql_error: 50400)", async () => {

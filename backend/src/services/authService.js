@@ -7,6 +7,23 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SQL_INT = 2147483647;
 
+// LỖI-03: hash giả (cùng cost 10 với mật khẩu thật) để bcrypt.compare vẫn chạy khi tên
+// đăng nhập không tồn tại; nhờ vậy không đoán được tên có thật qua thời gian phản hồi.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
+  crypto.randomBytes(16).toString("hex"),
+  10,
+);
+
+// LỖI-04: chỉ ghi "dấu vân tay" 12 ký tự (SHA-256) của tên gõ vào, không ghi nguyên văn.
+// Vẫn đủ để quản trị thấy nhiều lần thử cùng một tên mà không lộ nội dung đã gõ.
+function fingerprintUsername(value) {
+  return crypto
+    .createHash("sha256")
+    .update(String(value).toLowerCase())
+    .digest("hex")
+    .slice(0, 12);
+}
+
 function isValidUuid(value) {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
 }
@@ -46,7 +63,7 @@ async function getAuthSettings(pool) {
   const result = await pool.request().query(`
     SELECT setting_key, TRY_CAST(setting_value AS INT) AS int_value
     FROM dbo.system_settings
-    WHERE setting_key IN ('SESSION_TIMEOUT_MIN', 'MAX_LOGIN_FAILED', 'LOCK_MINUTES', 'DEMO_MODE')
+    WHERE setting_key IN ('SESSION_TIMEOUT_MIN', 'MAX_LOGIN_FAILED', 'LOCK_MINUTES', 'FAILED_LOGIN_RESET_MIN', 'DEMO_MODE')
   `);
 
   const dbSettings = {};
@@ -68,6 +85,11 @@ async function getAuthSettings(pool) {
     dbSettings.MAX_LOGIN_FAILED > 0 ? dbSettings.MAX_LOGIN_FAILED : 5;
   const lockMinutes =
     dbSettings.LOCK_MINUTES > 0 ? dbSettings.LOCK_MINUTES : 15;
+  // LỖI-05: sau bao nhiêu phút không nhập sai thì bộ đếm sai tự về 0 (mặc định 30).
+  const failedLoginResetMin =
+    dbSettings.FAILED_LOGIN_RESET_MIN > 0
+      ? dbSettings.FAILED_LOGIN_RESET_MIN
+      : 30;
 
   const envDemoEnabled = String(process.env.DEMO_MODE ?? "1").trim() === "1";
   const dbDemoEnabled = (dbSettings.DEMO_MODE ?? 1) === 1;
@@ -76,6 +98,7 @@ async function getAuthSettings(pool) {
     sessionTimeoutMin,
     maxLoginFailed,
     lockMinutes,
+    failedLoginResetMin,
     isDemoModeEnabled: envDemoEnabled && dbDemoEnabled,
   };
 }
@@ -435,11 +458,37 @@ async function login({
 
   const user = userResult.recordset?.[0];
   if (!user) {
+    // LỖI-03: vẫn chạy bcrypt với hash giả để thời gian phản hồi giống tài khoản có thật.
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    // LỖI-04: không ghi nguyên văn chuỗi người dùng gõ (có thể là mật khẩu gõ nhầm ô).
     await writeAudit(pool, {
       userId: null,
       roleId: null,
       action: "LOGIN_FAILED",
-      detail: { username: normalizedUsername, reason: "USER_NOT_FOUND" },
+      detail: {
+        reason: "USER_NOT_FOUND",
+        username_fingerprint: fingerprintUsername(normalizedUsername),
+      },
+      ipAddress,
+    });
+    throw new AppError(
+      401,
+      "UNAUTHORIZED",
+      "Tên đăng nhập hoặc mật khẩu không đúng.",
+    );
+  }
+
+  // LỖI-03: luôn so mật khẩu trước khi báo tình trạng tài khoản, để người không biết
+  // mật khẩu không dò được tài khoản nào bị vô hiệu hóa, và thời gian phản hồi như nhau.
+  const settings = await getAuthSettings(pool);
+  const passwordMatched = await bcrypt.compare(password, user.password_hash);
+
+  if (!user.is_active && !passwordMatched) {
+    await writeAudit(pool, {
+      userId: user.user_id,
+      roleId: null,
+      action: "LOGIN_FAILED",
+      detail: { reason: "ACCOUNT_INACTIVE" },
       ipAddress,
     });
     throw new AppError(
@@ -481,28 +530,52 @@ async function login({
     );
   }
 
-  const settings = await getAuthSettings(pool);
-  const passwordMatched = await bcrypt.compare(password, user.password_hash);
-
   if (!passwordMatched) {
-    const baseFailed =
-      Number(user.lock_expired) === 1 ? 0 : Number(user.failed_login_count || 0);
-    const nextFailedCount = baseFailed + 1;
+    // LỖI-02: tăng bộ đếm bằng MỘT câu UPDATE nguyên tử (đọc và ghi trong cùng câu lệnh,
+    // SQL Server giữ khóa dòng), nên 10 yêu cầu sai gửi song song vẫn cộng đủ 10 lần.
+    // LỖI-05: nếu lần sai trước đã cách quá FAILED_LOGIN_RESET_MIN phút thì đếm lại từ 1.
+    // Khi tài khoản đang bị khóa (do một yêu cầu song song vừa khóa) thì không đụng tới.
+    const failResult = await pool
+      .request()
+      .input("user_id", sql.Int, user.user_id)
+      .input("max_failed", sql.Int, settings.maxLoginFailed)
+      .input("lock_minutes", sql.Int, settings.lockMinutes)
+      .input("reset_minutes", sql.Int, settings.failedLoginResetMin)
+      .query(`
+        DECLARE @next TINYINT = NULL;  -- cùng kiểu với cột failed_login_count
+        UPDATE u
+        SET @next = u.failed_login_count = x.next_count,
+            u.locked_until = CASE
+                               WHEN x.next_count >= @max_failed
+                               THEN DATEADD(MINUTE, @lock_minutes, SYSDATETIME())
+                               ELSE NULL
+                             END,
+            u.updated_at = SYSDATETIME()
+        FROM dbo.users AS u WITH (UPDLOCK, ROWLOCK)
+        CROSS APPLY (
+          SELECT CAST(CASE
+                   -- hết thời gian khóa: bắt đầu đếm lại
+                   WHEN u.locked_until IS NOT NULL AND u.locked_until <= SYSDATETIME() THEN 1
+                   -- LỖI-05: lần sai trước đã quá lâu: bắt đầu đếm lại
+                   WHEN u.failed_login_count > 0
+                        AND u.updated_at < DATEADD(MINUTE, -@reset_minutes, SYSDATETIME()) THEN 1
+                   WHEN u.failed_login_count >= 255 THEN 255
+                   ELSE u.failed_login_count + 1
+                 END AS TINYINT) AS next_count
+        ) AS x
+        WHERE u.user_id = @user_id
+          AND (u.locked_until IS NULL OR u.locked_until <= SYSDATETIME());
+        SELECT @next AS failed_login_count;
+      `);
 
-    if (nextFailedCount >= settings.maxLoginFailed) {
-      await pool
-        .request()
-        .input("user_id", sql.Int, user.user_id)
-        .input("failed_count", sql.TinyInt, Math.min(nextFailedCount, 255))
-        .input("lock_minutes", sql.Int, settings.lockMinutes)
-        .query(`
-          UPDATE dbo.users
-          SET failed_login_count = @failed_count,
-              locked_until = DATEADD(MINUTE, @lock_minutes, SYSDATETIME()),
-              updated_at = SYSDATETIME()
-          WHERE user_id = @user_id
-        `);
+    const updatedCount = failResult.recordset?.[0]?.failed_login_count;
+    const alreadyLocked =
+      updatedCount === null || updatedCount === undefined;
+    const nextFailedCount = alreadyLocked
+      ? settings.maxLoginFailed
+      : Number(updatedCount);
 
+    if (alreadyLocked || nextFailedCount >= settings.maxLoginFailed) {
       await writeAudit(pool, {
         userId: user.user_id,
         roleId: null,
@@ -521,18 +594,6 @@ async function login({
         50403,
       );
     }
-
-    await pool
-      .request()
-      .input("user_id", sql.Int, user.user_id)
-      .input("failed_count", sql.TinyInt, Math.min(nextFailedCount, 255))
-      .query(`
-        UPDATE dbo.users
-        SET failed_login_count = @failed_count,
-            locked_until = NULL,
-            updated_at = SYSDATETIME()
-        WHERE user_id = @user_id
-      `);
 
     await writeAudit(pool, {
       userId: user.user_id,

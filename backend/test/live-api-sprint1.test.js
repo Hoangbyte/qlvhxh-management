@@ -242,7 +242,8 @@ describe("Sprint 1 – kiểm thử API thật (Task 1.5.1)", { skip }, () => {
       const rNv = await api("/api/documents/6", { token: nv });
       const rYt = await api("/api/documents/6", { token: yt });
       assert.equal(rNv.status, 200);
-      assert.ok([403, 404].includes(rYt.status), `Phải bị chặn (403 hoặc 404), nhận ${rYt.status}`);
+      // LỖI-09: thống nhất trả 404 (đặc tả §1.3)
+      assert.equal(rYt.status, 404);
       assert.ok(!JSON.stringify(rNv.json).includes("storage_path"), "không được trả storage_path");
       await api("/api/auth/logout", { token: nv, method: "POST" });
       await api("/api/auth/logout", { token: yt, method: "POST" });
@@ -296,9 +297,20 @@ describe("Sprint 1 – kiểm thử API thật (Task 1.5.1)", { skip }, () => {
       const right = await login("cv.khcn", PASSWORD);
       assert.equal(right.status, 403, "đang khóa thì nhập đúng cũng bị chặn");
     });
+
+    it("TC-44 (LỖI-02) gửi 10 yêu cầu sai CÙNG LÚC vẫn bị khóa", async () => {
+      // dùng cv.dttg; sau khi chạy cần mở khóa giống ghi chú bên dưới
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => login("cv.dttg", "SaiMatKhau1")),
+      );
+      const statuses = results.map((r) => r.status);
+      assert.ok(statuses.includes(403), `phải có ít nhất một yêu cầu báo khóa, nhận ${statuses}`);
+      const right = await login("cv.dttg", PASSWORD);
+      assert.equal(right.status, 403, "sau 10 lần sai song song tài khoản phải đang bị khóa");
+    });
     /*
      * SAU KHI CHẠY phải mở khóa lại trong SSMS, nếu không cv.khcn không đăng nhập được 15 phút
-     * và các ca khác dùng cv.khcn sẽ lỗi:
+     * và các ca khác dùng cv.khcn sẽ lỗi (TC-44 thì cv.dttg):
      *   UPDATE dbo.users SET failed_login_count = 0, locked_until = NULL WHERE username = 'cv.khcn';
      */
   });

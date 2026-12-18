@@ -1,56 +1,50 @@
+/**
+ * 2.1.4 – Sổ và tra cứu văn bản. Sổ lấy từ /api/documents/books, kết quả từ /api/documents
+ * (CSDL lọc theo quyền xem: chuyên viên chỉ thấy lĩnh vực mình, văn bản mật chỉ người có quyền).
+ */
+import { DOC_STATUS_LABELS, URGENCY_LABELS } from "../config/constants.js";
 import {
-  DOC_STATUS_LABELS,
-  FIELDS,
-  URGENCY_LABELS,
-} from "../config/constants.js";
-import { getDocumentBooks, getDocumentTypes } from "../services/documentService.js";
+  getDocumentBooks,
+  getDocumentTypes,
+  getLookupFields,
+} from "../services/documentService.js";
 import { store } from "../state/store.js";
 import { formatDate } from "../utils/date.js";
 import { esc, pill } from "../utils/dom.js";
+import { securityPill } from "./incomingDocsPage.js";
 
 export function renderRegistryPage() {
   const books = getDocumentBooks();
   const docTypes = getDocumentTypes();
+  const fields = getLookupFields();
   const docs = store.documentItems || [];
   const f = store.docFilters;
-  const canToggleBook = ["TP", "CV_NV"].includes(store.roleCode);
 
   return `<div class="book-cards" style="margin-bottom:18px">
-    ${books
-      .map((b) => {
-        const isSelected = store.activeBookTab === b.code;
-        return `<div class="book-card ${isSelected ? "on" : ""}">
-          <button
-            type="button"
-            class="book-card-btn"
-            data-action="select-book-tab"
-            data-code="${esc(b.code)}"
-            data-book-id="${b.book_id}"
-          >
-            <div class="book-card-head">
-              <strong>${esc(b.code)}</strong>
-              ${pill(b.is_active ? `Số cuối: ${b.last_number}` : "Đã khóa", b.is_active ? "gr" : "rd")}
-            </div>
-            <div class="book-card-name">${esc(b.name)}</div>
-          </button>
-          ${
-            canToggleBook
-              ? `<div style="margin-top:8px">
-                  <button
-                    type="button"
-                    class="btn sm"
-                    data-action="toggle-book-lock"
-                    data-book-id="${b.book_id}"
-                    ${!b.is_active && store.roleCode !== "TP" ? "disabled title='Chỉ Trưởng phòng được mở lại sổ đã khóa'" : ""}
-                  >
-                    ${b.is_active ? "Khóa sổ" : "Mở lại sổ"}
-                  </button>
-                </div>`
-              : ""
-          }
-        </div>`;
-      })
-      .join("")}
+    ${
+      books.length
+        ? books
+            .map((b) => {
+              const isSelected = String(store.docFilters.bookId) === String(b.book_id);
+              return `<div class="book-card ${isSelected ? "on" : ""}">
+                <button
+                  type="button"
+                  class="book-card-btn"
+                  data-action="select-book-tab"
+                  data-book-id="${b.book_id}"
+                  aria-pressed="${isSelected}"
+                >
+                  <div class="book-card-head">
+                    <strong>${esc(b.code)} · ${esc(b.book_year)}</strong>
+                    ${pill(b.is_active ? `Số cuối: ${b.last_number}` : "Đã khóa", b.is_active ? "gr" : "rd")}
+                  </div>
+                  <div class="book-card-name">${esc(b.name)}</div>
+                </button>
+              </div>`;
+            })
+            .join("")
+        : '<div class="empty">Chưa tải được danh sách sổ văn bản.</div>'
+    }
   </div>
 
   <section class="pn" style="margin-bottom:18px" aria-label="Bộ lọc tra cứu sổ văn bản">
@@ -61,8 +55,8 @@ export function renderRegistryPage() {
     <div class="registry-filter-grid">
       <select aria-label="Chiều văn bản" data-doc-filter="direction">
         <option value="">Tất cả chiều (Đến & Đi)</option>
-        <option value="IN" ${f.direction === "IN" ? "selected" : ""}>Văn bản đến (IN)</option>
-        <option value="OUT" ${f.direction === "OUT" ? "selected" : ""}>Văn bản đi (OUT)</option>
+        <option value="IN" ${f.direction === "IN" ? "selected" : ""}>Văn bản đến</option>
+        <option value="OUT" ${f.direction === "OUT" ? "selected" : ""}>Văn bản đi</option>
       </select>
 
       <select aria-label="Loại văn bản" data-doc-filter="docTypeId">
@@ -74,8 +68,8 @@ export function renderRegistryPage() {
 
       <select aria-label="Lĩnh vực" data-doc-filter="fieldId">
         <option value="">Mọi lĩnh vực</option>
-        ${Object.entries(FIELDS)
-          .map(([id, name]) => `<option value="${id}" ${String(f.fieldId) === id ? "selected" : ""}>${esc(name)}</option>`)
+        ${fields
+          .map((x) => `<option value="${x.field_id}" ${String(f.fieldId) === String(x.field_id) ? "selected" : ""}>${esc(x.name)}</option>`)
           .join("")}
       </select>
 
@@ -94,15 +88,16 @@ export function renderRegistryPage() {
         aria-label="Từ khóa"
         data-doc-filter="keyword"
         value="${esc(f.keyword)}"
-        placeholder="Số sổ, ký hiệu, trích yếu..."
+        placeholder="Ký hiệu, trích yếu... (Enter)"
       />
     </div>
   </section>
 
   <section class="pn" aria-label="Kết quả tra cứu sổ văn bản">
     <h2>
-      <span>Kết quả tra cứu (${docs.length} văn bản)</span>
+      <span>Kết quả tra cứu (${store.documentsTotal || docs.length} văn bản)</span>
     </h2>
+    ${store.documentsError ? `<div class="err" role="alert">${esc(store.documentsError)}</div>` : ""}
     <div class="table-wrap">
       <table class="reg-table">
         <thead>
@@ -110,7 +105,7 @@ export function renderRegistryPage() {
             <th>Sổ / Số</th>
             <th>Số ký hiệu</th>
             <th>Ngày</th>
-            <th>Cơ quan / Nơi nhận</th>
+            <th>Cơ quan ban hành</th>
             <th>Trích yếu</th>
             <th>Lĩnh vực</th>
             <th>Trạng thái</th>
@@ -118,30 +113,32 @@ export function renderRegistryPage() {
         </thead>
         <tbody>
           ${
-            docs.length
-              ? docs
-                  .map(
-                    (doc) => `<tr class="reg-row" data-action="open-doc" data-id="${doc.document_id}">
-                      <td>
-                        ${
-                          doc.formatted_book_number
-                            ? `<strong>${esc(doc.formatted_book_number)}</strong><div class="mu">${esc(doc.book_code)}</div>`
-                            : '<span class="mu">Chưa vào sổ</span>'
-                        }
-                      </td>
-                      <td>
-                        <strong>${esc(doc.symbol || doc.sym)}</strong>
-                        ${doc.sec ? `<div>${pill("Mật", "rd")}</div>` : ""}
-                      </td>
-                      <td>${formatDate(doc.issued_date || doc.received_at)}</td>
-                      <td>${esc(doc.org || "—")}</td>
-                      <td>${esc(doc.summary)}</td>
-                      <td>${esc(FIELDS[doc.field_id] || "—")}</td>
-                      <td>${pill(DOC_STATUS_LABELS[doc.status] || doc.status, doc.status === "ISSUED" || doc.status === "COMPLETED" ? "gr" : "")}</td>
-                    </tr>`,
-                  )
-                  .join("")
-              : '<tr><td colspan="7" class="empty">Không có bản ghi văn bản nào khớp điều kiện tra cứu.</td></tr>'
+            store.documentsLoading
+              ? '<tr><td colspan="7" class="empty">Đang tra cứu...</td></tr>'
+              : docs.length
+                ? docs
+                    .map(
+                      (doc) => `<tr class="reg-row" data-action="open-doc" data-id="${doc.document_id}">
+                        <td>
+                          ${
+                            doc.book_number
+                              ? `<strong>${esc(doc.formatted_book_number)}</strong><div class="mu">${esc(doc.book_code)}</div>`
+                              : '<span class="mu">Chưa vào sổ</span>'
+                          }
+                        </td>
+                        <td>
+                          <strong>${esc(doc.symbol || "—")}</strong>
+                          <div>${doc.direction === "OUT" ? pill("Đi") : pill("Đến")} ${securityPill(doc)}</div>
+                        </td>
+                        <td>${formatDate(String(doc.issued_date || doc.received_at || "").slice(0, 10))}</td>
+                        <td>${esc(doc.org || "—")}</td>
+                        <td>${esc(doc.summary)}</td>
+                        <td>${esc(doc.field_name || "—")}</td>
+                        <td>${pill(DOC_STATUS_LABELS[doc.status] || doc.status, doc.status === "ISSUED" || doc.status === "COMPLETED" ? "gr" : "")}</td>
+                      </tr>`,
+                    )
+                    .join("")
+                : '<tr><td colspan="7" class="empty">Không có văn bản nào khớp điều kiện tra cứu.</td></tr>'
           }
         </tbody>
       </table>

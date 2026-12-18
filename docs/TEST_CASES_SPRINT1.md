@@ -164,6 +164,7 @@ TC-44 (khóa khi gửi song song) và TC-45 (nhật ký) chưa làm; các ca tha
 - Tổng số ca trong tài liệu: 45
 - Đã chạy tự động: 23 ca Sprint 1 (22 PASS, 1 FAIL) và 16 ca Sprint 2 (6 PASS, 8 FAIL, 2 SKIPPED)
 - Lỗi đã xác nhận: LỖI-01, LỖI-04 (cơ chế), LỖI-06, LỖI-08. Lỗi chưa xác nhận: LỖI-02, LỖI-03, LỖI-05. Tài liệu cần thống nhất: LỖI-07
+- **Cập nhật 10/12/2026:** đã sửa LỖI-02, 03, 04, 05; chốt LỖI-07; LỖI-06, 08 đã sửa ở 2.4.2. TC-44 chạy với API thật: 10 yêu cầu sai song song, tài khoản bị khóa (PASS). Còn mở: LỖI-01. Chi tiết: `docs/SPRINT2_HOAN_THIEN.md`.
 - Người thực hiện: Nguyễn Ngọc Hiếu · Ngày kiểm thử: 01/12/2026
 
 ---

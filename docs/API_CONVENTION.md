@@ -78,9 +78,31 @@ Các Stored Procedure trong `02_programmability.sql` ném lỗi bằng lệnh `T
 | `50400` | `400 Bad Request` | `BAD_REQUEST` | Dữ liệu đầu vào thiếu hoặc sai định dạng (VD: trả lại không nhập lý do). |
 | *(Hết hạn session)* | `401 Unauthorized` | `UNAUTHORIZED` | Chưa đăng nhập, `session_id` không tồn tại hoặc đã hết hạn 60 phút. |
 | `50403` | `403 Forbidden` | `FORBIDDEN` | Không có quyền trên chức năng, vượt cấp vai trò hoặc ngoài lĩnh vực. |
-| `50404` | `404 Not Found` | `NOT_FOUND` | Không tìm thấy nhiệm vụ, văn bản hoặc sổ văn bản. |
+| `50404` | `404 Not Found` | `NOT_FOUND` | Không tìm thấy nhiệm vụ, văn bản hoặc sổ văn bản. **Văn bản nằm ngoài quyền xem cũng trả 404** (xem mục 4.1). |
 | `50409` | `409 Conflict` | `CONFLICT` | Xung đột trạng thái (đã xử lý rồi, trùng số sổ, hoặc lỗi `row_ver`). |
 | Các lỗi khác | `500 Internal Server Error` | `INTERNAL_ERROR` | Lỗi hệ thống / kết nối CSDL (không trả chi tiết lỗi hệ thống ra UI). |
+
+### 4.1. Quy ước 403 / 404 cho văn bản (chốt LỖI-09, theo đặc tả `DAC_TA_VAN_BAN_VA_PHAN_QUYEN.md` §1.3)
+
+| Tình huống | Mã trả về |
+| :--- | :--- |
+| Văn bản không tồn tại | `404 NOT_FOUND` |
+| Văn bản có tồn tại nhưng **ngoài quyền xem** của vai trò hiện tại (khác lĩnh vực, văn bản mật, hạn chế) | `404 NOT_FOUND`, cùng thông báo với trường hợp trên, để không lộ việc văn bản mật có tồn tại |
+| Vai trò **không có quyền chức năng** (VD: không có `F10_DOCUMENT_SEARCH`, không phải Văn thư mà bấm phát hành) | `403 FORBIDDEN` |
+| Xem được trích yếu nhưng **không có quyền tải tệp** (`can_download = 0`) | `403 FORBIDDEN` khi tải tệp |
+
+Áp dụng cho `GET /api/documents/:id`, `PUT|PATCH /api/documents/incoming/:id`, các API tệp đính kèm và các thủ tục `sp_update_incoming`, `sp_verify_incoming`, `sp_get_document_detail`.
+
+### 4.2. Đổi vai trò (chốt LỖI-07)
+
+"Người có ủy quyền hợp lệ được đổi vai trò" được hiểu là: tài khoản chỉ đổi được sang **các vai trò đã được cấp cho chính tài khoản đó** trong `dbo.user_roles` (quyền `F03_SWITCH_ROLE`, phạm vi `GRANTED`). Không đổi được sang vai trò chưa được cấp (trả `403`). Ủy quyền ký thay (`delegations`) là việc khác: không đổi vai trò, chỉ mở thêm quyền ký/duyệt gia hạn cho người nhận ủy quyền trong thời hạn.
+
+### 4.3. Đăng nhập sai (LỖI-02, 03, 04, 05)
+
+- Đếm số lần sai bằng một câu `UPDATE` nguyên tử nên gửi nhiều yêu cầu sai song song vẫn bị khóa sau `MAX_LOGIN_FAILED` lần.
+- Tên đăng nhập không tồn tại, hoặc tài khoản bị vô hiệu hóa mà nhập sai mật khẩu, đều trả cùng `401` "Tên đăng nhập hoặc mật khẩu không đúng." và vẫn chạy `bcrypt` để thời gian phản hồi như nhau.
+- Nhật ký `LOGIN_FAILED` với tên không tồn tại chỉ lưu `username_fingerprint` (12 ký tự đầu SHA-256), không lưu nguyên văn chuỗi đã gõ.
+- Bộ đếm sai tự về 0 nếu không nhập sai trong `FAILED_LOGIN_RESET_MIN` phút (bảng `system_settings`, mặc định 30).
 
 ## 5. API Sprint 1: dashboard, văn bản và thông báo
 
@@ -288,8 +310,21 @@ Ví dụ danh sách:
 
 - `400 BAD_REQUEST` (`sql_error: 50400`): ID, ngày, bộ lọc đọc hoặc tham số phân trang sai/ngoài giới hạn.
 - `401 UNAUTHORIZED`: thiếu, hết hạn hoặc thu hồi phiên.
-- `403 FORBIDDEN` (`sql_error: 50403`): thiếu quyền chức năng hoặc bản ghi không nằm trong visibility của vai trò hiện tại.
+- `403 FORBIDDEN` (`sql_error: 50403`): thiếu quyền chức năng. Văn bản không nằm trong visibility của vai trò hiện tại trả `404` (mục 4.1).
 - `404 NOT_FOUND` (`sql_error: 50404`): bản ghi không tồn tại; notification của người nhận khác cũng trả `404` để không tiết lộ.
 - `500 INTERNAL_ERROR`: lỗi không dự kiến; `503 DATABASE_UNAVAILABLE`: SQL Server không khả dụng.
 
 Các API văn bản ở phần này chỉ đọc. Không bao gồm tải lên/tải xuống tệp, sửa văn bản, quyết định phê duyệt, vào sổ hoặc phát hành.
+
+
+## 7. API văn bản Sprint 2 (2.1.3, 2.1.4, 2.2.2, 2.2.3)
+
+| Endpoint | Ghi chú |
+| :--- | :--- |
+| `GET /api/documents/lookups` | Danh mục cho biểu mẫu: `doc_types`, `organizations`, `fields` (lấy từ CSDL, không khai báo cứng ở frontend). |
+| `GET /api/documents` | Tra cứu. Tham số: `direction`, `keyword`, `book_number`, `org_id`, `field_id`, `doc_type_id`, `status`, `date_from`, `date_to`, `urgency`, `book_id`, `year`, `page`, `page_size`. |
+| `POST /api/documents/incoming` | Gọi `sp_receive_incoming`. Bắt buộc `doc_type_id`, `field_id`, `summary`, `issuing_org_id`; thiếu `symbol` hoặc `issued_date` thì phải có `verification_note`. Tùy chọn: `received_at`, `signer_name`, `security_level` hoặc `access_class` + `state_secret_level`, `urgency`, `due_date`, `page_count`, `copy_count`, `received_via`, `note`, `register` (vào sổ luôn), `book_id`, `request_key`, `add_receipt_if_duplicate`. Trùng (cơ quan + số ký hiệu + ngày) trả `409`; nếu `add_receipt_if_duplicate = true` thì trả `200` với `is_duplicate: true`. Tạo mới trả `201`. |
+| `PUT /api/documents/incoming/:id` | Gọi `sp_update_incoming`. Trường bỏ trống giữ nguyên. Đã vào sổ: không sửa được cơ quan ban hành, số ký hiệu, ngày văn bản, ngày nhận (`409`) và bắt buộc `reason` (`400`). Gửi `row_ver` lấy từ `GET /api/documents/:id` để chống ghi đè (`409` nếu đã có người sửa). |
+| `POST /api/documents/incoming/:id/verify` | Gọi `sp_verify_incoming`: ghi kết quả xác minh, có thể bổ sung `symbol`, `issued_date`. |
+| `POST /api/documents/incoming/:id/register` | Gọi `sp_register_incoming`. `book_id` bỏ trống = tự chọn sổ đến thường / mật của năm nhận. Gửi lại cùng `request_key` trả lại đúng số đã cấp. |
+| `GET /api/documents/:id` | Thêm `row_ver`, `access_class`, `state_secret_level`, `page_count`, `copy_count`, `received_via`, `note`, `verification_note`, `registered_at`. |

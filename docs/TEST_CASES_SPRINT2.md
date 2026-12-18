@@ -97,5 +97,6 @@
 - SQL Sprint 2: 17 ca (15 PASS, 2 không chạy được do LỖI-10).
 - Văn bản đi (API-B04, B05, B06) và tải tệp (API-A01, A04): SKIPPED. Văn bản đi chờ nhánh `feat/2.2.2-outgoing-documents-api` của Minh gộp vào `develop`; tải tệp chờ nhánh `feat/2.1.5-attachments-permissions`.
 - Lỗi đã xác nhận: LỖI-08, LỖI-10. Cần thống nhất: LỖI-09.
+- **Cập nhật 10/12/2026:** LỖI-08, 10 đã sửa ở 2.4.2. LỖI-09 đã chốt trả 404 theo đặc tả §1.3 (`docs/API_CONVENTION.md` mục 4.1); API-A02 chạy lại với API thật trả 404 (PASS). Chi tiết: `docs/SPRINT2_HOAN_THIEN.md`.
 - Cần chạy lại sau khi nhóm sửa LỖI-08, LỖI-10 và gộp các nhánh trên.
 - Người thực hiện: Nguyễn Ngọc Hiếu · Ngày kiểm thử: 01/12/2026

@@ -438,6 +438,87 @@ function createRegressionMockDb() {
               })),
             };
           }
+          // 2.1.3: mô phỏng sp_receive_incoming (05_sprint2_migration_van_ban.sql)
+          if (procName === "dbo.sp_receive_incoming") {
+            if (
+              !hasPermission(params.user_id, params.role_id, "F09_INCOMING_REGISTER", "S") &&
+              !hasPermission(params.user_id, params.role_id, "F09_INCOMING_REGISTER", "C")
+            ) {
+              throw sqlThrow(50403, "Chỉ CV Nội vụ (đầu mối văn thư) hoặc Trưởng phòng được tiếp nhận văn bản đến.");
+            }
+            if ((!params.symbol || !params.issued_date) && !params.verification_note) {
+              throw sqlThrow(50400, "Thiếu số ký hiệu hoặc ngày văn bản: phải ghi lý do cần xác minh.");
+            }
+            const security =
+              params.state_secret_level && params.state_secret_level !== "NONE"
+                ? params.state_secret_level
+                : params.access_class === "RESTRICTED" ? "RESTRICTED" : "NORMAL";
+            const created = {
+              document_id: ++nextDocId,
+              direction: "IN",
+              book_id: null,
+              book_number: null,
+              symbol: params.symbol,
+              doc_type_id: params.doc_type_id,
+              doc_type_name: "Công văn",
+              summary: params.summary,
+              field_id: params.field_id,
+              field_name: "Y tế",
+              issuing_org_id: params.issuing_org_id,
+              issuing_org_name: null,
+              issued_date: params.issued_date,
+              received_at: params.received_at ?? new Date(),
+              signer_name: params.signer_name,
+              signed_by: null,
+              security_level: security,
+              urgency: params.urgency,
+              status: "RECEIVED",
+              due_date: params.due_date,
+              current_version_no: 0,
+              issued_at: null,
+              issued_by: null,
+              created_by: params.user_id,
+              row_ver: Buffer.from("0000000000000099", "hex"),
+            };
+            documents.push(created);
+            auditLogs.push({
+              log_id: auditLogs.length + 1, user_id: params.user_id, role_id: params.role_id,
+              action: "CREATE", entity_type: "DOCUMENT", entity_id: created.document_id,
+              detail: null, ip_address: params.ip_address ?? null,
+            });
+            return { output: { document_id: created.document_id, book_number: null, is_duplicate: false }, recordset: [] };
+          }
+          // 2.1.3: mô phỏng sp_update_incoming
+          if (procName === "dbo.sp_update_incoming") {
+            const d = documents.find((x) => x.document_id === params.document_id && x.direction === "IN");
+            if (!d || !isVisibleDoc(params.user_id, params.role_id, d).visible) {
+              throw sqlThrow(50404, "Không tìm thấy văn bản đến.");
+            }
+            if (
+              !hasPermission(params.user_id, params.role_id, "F09_INCOMING_REGISTER", "S") &&
+              !hasPermission(params.user_id, params.role_id, "F09_INCOMING_REGISTER", "C")
+            ) {
+              throw sqlThrow(50403, "Bạn không có quyền sửa văn bản đến này.");
+            }
+            if (d.status === "COMPLETED") throw sqlThrow(50409, "Văn bản đã hoàn thành, không được sửa.");
+            if (params.row_ver && d.row_ver && !Buffer.from(params.row_ver).equals(d.row_ver)) {
+              throw sqlThrow(50409, "Văn bản vừa được người khác cập nhật.");
+            }
+            if (d.status !== "RECEIVED") {
+              if (params.symbol && params.symbol !== d.symbol) {
+                throw sqlThrow(50409, "Văn bản đã vào sổ: trường định danh đã khóa.");
+              }
+              if (!params.reason) throw sqlThrow(50400, "Hiệu chỉnh văn bản đã vào sổ bắt buộc ghi lý do.");
+            }
+            if (params.summary !== null) d.summary = params.summary;
+            if (params.symbol !== null) d.symbol = params.symbol;
+            auditLogs.push({
+              log_id: auditLogs.length + 1, user_id: params.user_id, role_id: params.role_id,
+              action: "UPDATE", entity_type: "DOCUMENT", entity_id: d.document_id,
+              detail: null, ip_address: params.ip_address ?? null,
+            });
+            return { recordset: [] };
+          }
           if (procName === "dbo.sp_register_incoming") {
             if (
               !hasPermission(params.user_id, params.role_id, "F09_INCOMING_REGISTER", "S") &&
@@ -799,54 +880,10 @@ function createRegressionMockDb() {
                 })),
             };
           }
-          if (text.includes("INSERT INTO dbo.documents")) {
-            const created = {
-              document_id: ++nextDocId,
-              direction: "IN",
-              book_id: null,
-              book_number: null,
-              symbol: params.symbol,
-              doc_type_id: params.doc_type_id,
-              doc_type_name: "Công văn",
-              summary: params.summary,
-              field_id: params.field_id,
-              field_name: "Y tế",
-              issuing_org_id: params.issuing_org_id,
-              issuing_org_name: null,
-              issued_date: params.issued_date,
-              received_at: params.received_at,
-              signer_name: params.signer_name,
-              signed_by: null,
-              security_level: params.security_level,
-              urgency: params.urgency,
-              status: "RECEIVED",
-              due_date: params.due_date,
-              current_version_no: 0,
-              issued_at: null,
-              issued_by: null,
-              created_by: params.created_by,
-              row_ver: Buffer.from("0000000000000099", "hex"),
-            };
-            documents.push(created);
-            return { recordset: [{ document_id: created.document_id, status: created.status, received_at: created.received_at }] };
-          }
-          if (text.includes("SELECT d.document_id, d.status") && text.includes("WHERE d.document_id = @document_id AND d.direction = 'IN'")) {
-            const d = documents.find((x) => x.document_id === params.document_id && x.direction === "IN");
-            if (!d) return { recordset: [] };
-            return {
-              recordset: [{
-                document_id: d.document_id,
-                status: d.status,
-                is_visible: isVisibleDoc(params.user_id, params.role_id, d).visible ? 1 : 0,
-              }],
-            };
-          }
-          if (text.includes("UPDATE dbo.documents SET symbol")) {
-            const d = documents.find((x) => x.document_id === params.document_id && x.direction === "IN" && x.status !== "COMPLETED");
-            if (!d) return { recordset: [] };
-            if (params.summary !== null) d.summary = params.summary;
-            if (params.symbol !== null) d.symbol = params.symbol;
-            return { recordset: [{ document_id: d.document_id, status: d.status, updated_at: new Date() }] };
+          // 2.1.3: đọc lại trạng thái + row_ver sau khi thủ tục ghi xong
+          if (text.includes("SELECT document_id, status, book_id, book_number, row_ver FROM dbo.documents WHERE document_id = @document_id")) {
+            const d = documents.find((x) => x.document_id === params.document_id);
+            return { recordset: d ? [{ document_id: d.document_id, status: d.status, book_id: d.book_id, book_number: d.book_number, row_ver: d.row_ver ?? null }] : [] };
           }
 
           // Directions queue
@@ -1235,10 +1272,11 @@ describe("Task 2.4.2 – Kiểm thử hồi quy Sprint 1 & sửa lỗi tích h�
     assert.equal(notFound.status, 404);
 
     const forbiddenSecret = await apiJson(server.baseUrl, "/api/documents/2", { token: ytToken });
-    assert.equal(forbiddenSecret.status, 403);
+    // LỖI-09 (đặc tả §1.3): văn bản mật / khác lĩnh vực ngoài quyền xem trả 404.
+    assert.equal(forbiddenSecret.status, 404);
 
     const forbiddenField = await apiJson(server.baseUrl, "/api/documents/3", { token: ytToken });
-    assert.equal(forbiddenField.status, 403);
+    assert.equal(forbiddenField.status, 404);
 
     const viewOnlyDoc = await apiJson(server.baseUrl, "/api/documents/4", { token: ytToken });
     assert.equal(viewOnlyDoc.status, 200);
@@ -1264,21 +1302,21 @@ describe("Task 2.4.2 – Kiểm thử hồi quy Sprint 1 & sửa lỗi tích h�
     const denied = await apiJson(server.baseUrl, "/api/documents/incoming", {
       token: ytToken,
       method: "POST",
-      body: { doc_type_id: 1, summary: "Không được phép", field_id: 2 },
+      body: { doc_type_id: 1, summary: "Không được phép", field_id: 2, issuing_org_id: 1, symbol: "1/X", issued_date: "2026-11-01" },
     });
     assert.equal(denied.status, 403);
 
     const badUrgency = await apiJson(server.baseUrl, "/api/documents/incoming", {
       token: nvToken,
       method: "POST",
-      body: { doc_type_id: 1, summary: "Test", field_id: 2, urgency: "INVALID" },
+      body: { doc_type_id: 1, summary: "Test", field_id: 2, issuing_org_id: 1, urgency: "INVALID" },
     });
     assert.equal(badUrgency.status, 400);
 
     const badDate = await apiJson(server.baseUrl, "/api/documents/incoming", {
       token: nvToken,
       method: "POST",
-      body: { doc_type_id: 1, summary: "Test", field_id: 2, received_at: "not-a-date" },
+      body: { doc_type_id: 1, summary: "Test", field_id: 2, issuing_org_id: 1, received_at: "not-a-date" },
     });
     assert.equal(badDate.status, 400);
 
@@ -1290,17 +1328,27 @@ describe("Task 2.4.2 – Kiểm thử hồi quy Sprint 1 & sửa lỗi tích h�
         doc_type_id: 1,
         summary: "Tiếp nhận văn bản mới",
         field_id: 2,
+        issuing_org_id: 1,
+        issued_date: "2026-11-20",
         urgency: "TOP_URGENT",
       },
     });
     assert.equal(okRes.status, 201);
+
+    // Thiếu số ký hiệu / ngày mà không ghi lý do xác minh -> 400 (đặc tả 2.1.1)
+    const noVerify = await apiJson(server.baseUrl, "/api/documents/incoming", {
+      token: nvToken,
+      method: "POST",
+      body: { doc_type_id: 1, summary: "Thiếu số", field_id: 2, issuing_org_id: 1 },
+    });
+    assert.equal(noVerify.status, 400);
     const createAudit = state.auditLogs.find((a) => a.entity_id === okRes.json.data.document_id);
     assert.ok(createAudit);
     assert.equal(createAudit.action, "CREATE");
     assert.equal(createAudit.entity_type, "DOCUMENT");
   });
 
-  it("FIX-02: PUT /api/documents/incoming/:id trả 409 khi COMPLETED, 403 ngoài quyền và ghi audit 'UPDATE'", async () => {
+  it("FIX-02: PUT /api/documents/incoming/:id trả 409 khi COMPLETED, 404 ngoài quyền và ghi audit 'UPDATE'", async () => {
     const nvToken = await loginAs(server.baseUrl, "cv.noivu");
     const tpToken = await loginAs(server.baseUrl, "tp.vhxh");
 
@@ -1318,10 +1366,24 @@ describe("Task 2.4.2 – Kiểm thử hồi quy Sprint 1 & sửa lỗi tích h�
     });
     assert.equal(completed.status, 409);
 
+    const noReason = await apiJson(server.baseUrl, "/api/documents/incoming/1", {
+      token: tpToken,
+      method: "PATCH",
+      body: { summary: "Thiếu lý do" },
+    });
+    // Văn bản 1 đã vào sổ: hiệu chỉnh bắt buộc có lý do, đổi số ký hiệu bị khóa
+    assert.equal(noReason.status, 400);
+    const lockedField = await apiJson(server.baseUrl, "/api/documents/incoming/1", {
+      token: tpToken,
+      method: "PATCH",
+      body: { symbol: "999/SUA", reason: "Thử đổi số" },
+    });
+    assert.equal(lockedField.status, 409);
+
     const okUpdate = await apiJson(server.baseUrl, "/api/documents/incoming/1", {
       token: tpToken,
       method: "PATCH",
-      body: { summary: "Đã cập nhật trích yếu" },
+      body: { summary: "Đã cập nhật trích yếu", reason: "Sửa lỗi chính tả trích yếu" },
     });
     assert.equal(okUpdate.status, 200);
     const updateAudit = state.auditLogs.find((a) => a.action === "UPDATE" && a.entity_id === 1);

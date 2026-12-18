@@ -439,12 +439,13 @@ describe("Sprint 1 dashboard, document and notification APIs", () => {
     const restricted = await fetch(`${testServer.baseUrl}/api/documents/3`, {
       headers: authHeaders(TOKENS.staff),
     });
-    assert.equal(restricted.status, 403);
+    // LỖI-09 (đặc tả §1.3): ngoài quyền xem trả 404 như không tồn tại.
+    assert.equal(restricted.status, 404);
 
     const wrongField = await fetch(`${testServer.baseUrl}/api/documents/2`, {
       headers: authHeaders(TOKENS.staff),
     });
-    assert.equal(wrongField.status, 403);
+    assert.equal(wrongField.status, 404);
 
     const ownField = await fetch(`${testServer.baseUrl}/api/documents/3`, {
       headers: authHeaders(TOKENS.otherStaff),
