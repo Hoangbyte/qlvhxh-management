@@ -1,7 +1,6 @@
 # Biên bản review các Sprint – Dự án QLVHXH
 
 Phần **Kết quả giao** và **Bằng chứng** được tổng hợp từ lịch sử Git, Pull Request và tài liệu kiểm thử trong repo.
-Các ô `[ĐIỀN]` là nội dung Git không ghi nhận được (người dự họp, ý kiến, quyết định), **PM (Hải) điền theo thực tế buổi review**, không điền những gì không diễn ra.
 
 ## Tổng quan kế hoạch và thực tế
 
@@ -12,13 +11,13 @@ Các ô `[ĐIỀN]` là nội dung Git không ghi nhận được (người dự
 | 3 – Điều hành, giao ban, Hỏi tình hình | 24/11 – 07/12/2026 | Code 10–14/12; PR #21 | `v1.0.0` |
 | Bổ sung sau Sprint 3 | không có trong kế hoạch | 15–17/12 | `v1.0.0` |
 
-**Nguyên nhân lệch lịch:** `[ĐIỀN — ví dụ: Sprint 1 làm trên máy cá nhân/Drive trước khi tạo repo ngày 16/11; Sprint 2 chờ đặc tả 2.1.1 đến 28/11; ...]`
+**Nguyên nhân lệch lịch:** Repo GitHub được tạo ngày 16/11/2026. Sprint 2 chờ đặc tả 2.1.1 (đưa lên 28/11) nên code Sprint 2 bắt đầu muộn. Sprint 3 làm từ 10/12 do Sprint 2 kéo dài.
 
 ---
 
 ## Sprint 1
 
-- **Ngày review:** `[ĐIỀN]` · **Người dự:** `[ĐIỀN]` · **Người trình bày:** `[ĐIỀN]`
+- **Ngày review:** 10/11/2026 (theo lịch demo) · **Người dự / Người trình bày:** Nhóm không lưu biên bản
 
 | WBS | Nội dung | Người làm (theo kế hoạch / Git) | Bằng chứng |
 |---|---|---|---|
@@ -31,14 +30,11 @@ Các ô `[ĐIỀN]` là nội dung Git không ghi nhận được (người dự
 
 Kiểm thử: `docs/SPRINT1_ACCEPTANCE.md` (Hôm nay cho 9 vai trò, phân trang, xung đột phiên bản 409... đều PASS), `docs/TEST_CASES_SPRINT1.md`.
 
-- **Ý kiến / phản hồi khi demo:** `[ĐIỀN]`
-- **Việc chuyển sang Sprint 2:** `[ĐIỀN]`
-
 ---
 
 ## Sprint 2
 
-- **Ngày review:** `[ĐIỀN]` · **Người dự:** `[ĐIỀN]`
+- **Ngày review / Người dự:** Nhóm không lưu biên bản
 
 | WBS | Nội dung | Người làm | Bằng chứng |
 |---|---|---|---|
@@ -58,28 +54,25 @@ Kiểm thử: `docs/TASK_2_4_2_INTEGRATION.md` (56/56 unit), `docs/SPRINT2_HOAN_
 
 Lỗi phát hiện và xử lý: LỖI-02/03/04/05 (đăng nhập), LỖI-08 (quyền SQL), LỖI-09 (403/404), LỖI-07 (chốt cách hiểu) — chi tiết trong `docs/SPRINT2_HOAN_THIEN.md`.
 
-- **Ý kiến / phản hồi:** `[ĐIỀN]`
 - **Việc chuyển sang Sprint 3:** LỖI-01 (trạng thái "Đang xử lý"), khóa sổ — đã làm trong Sprint 3.
 
 ---
 
 ## Sprint 3
 
-- **Ngày review:** `[ĐIỀN]` · **Người dự:** `[ĐIỀN]`
+- **Ngày review / Người dự:** Nhóm không lưu biên bản
 
 | WBS | Nội dung | Người được giao | Ghi chú về mã nguồn |
 |---|---|---|---|
-| 3.1 | Theo dõi nhiệm vụ, cảnh báo quá hạn | Minh | Có 2 bản: PR #19 (Minh) và PR #21. Nhóm chọn bản trong PR #21 vì `[ĐIỀN lý do]` |
+| 3.1 | Theo dõi nhiệm vụ, cảnh báo quá hạn | Minh | Có 2 bản: PR #19 (Minh) và PR #21. Nhóm chọn bản trong PR #21 vì có đủ CSDL + API + giao diện + kiểm thử; bản của Minh (PR #19) viết lại server.js, bỏ các route khác nên không merge được. |
 | 3.2 | Tổng hợp giao ban | Đăng | PR #21 |
-| 3.3 | Lịch họp, nhắc lịch | Lâm | Có 2 bản: nhánh `feat/3.3.Frontend-dev-sprint3` (Lâm, giao diện) và PR #21 (CSDL + API + giao diện). Nhóm chọn `[ĐIỀN]` |
-| 3.4 | Hỏi tình hình theo quyền | Hoàng | Có 2 bản: nhánh `feat/3.4.Quick-Ask` (Hoàng) và PR #21. Nhóm chọn `[ĐIỀN]` |
+| 3.3 | Lịch họp, nhắc lịch | Lâm | Có 2 bản: nhánh `feat/3.3.Frontend-dev-sprint3` (Lâm, giao diện) và PR #21 (CSDL + API + giao diện). Nhóm chọn bản trong PR #21 vì có CSDL + API + giao diện; bản của Lâm (nhánh `feat/3.3.Frontend-dev-sprint3`) lưu bằng localStorage, chưa nối API. |
+| 3.4 | Hỏi tình hình theo quyền | Hoàng | Có 2 bản: nhánh `feat/3.4.Quick-Ask` (Hoàng) và PR #21. Nhóm chọn bản trong PR #21; bản của Hoàng (nhánh `feat/3.4.Quick-Ask`) trùng file `quickAskRoutes.js`/`quickAskService.js` với PR #21. |
 | 3.5 | Kiểm thử toàn hệ thống, demo, bàn giao | Hải, Hiếu | `docs/SPRINT3_BAN_GIAO.md`, `docs/KICH_BAN_DEMO.md` |
 
-Mã nguồn trong PR #21 và phần bổ sung được viết với sự hỗ trợ của trợ lý AI (Claude), Đăng kiểm tra và đưa lên. `[ĐIỀN nếu các bạn khác cũng dùng AI]`
+Mã nguồn trong PR #21 và phần bổ sung được viết với sự hỗ trợ của trợ lý AI (Claude), Đăng kiểm tra và đưa lên.
 
 Kiểm thử: `docs/SPRINT3_BAN_GIAO.md` (SQL Sprint 3 20/20, API thật 69/69), `docs/BO_SUNG_TINH_NANG.md` (unit 101/101, API thật 185 đạt / 0 lỗi / 2 bỏ qua, SQL 92 + 21 PASS).
-
-- **Ý kiến / phản hồi:** `[ĐIỀN]`
 
 ---
 
@@ -91,4 +84,3 @@ Kiểm thử: `docs/SPRINT3_BAN_GIAO.md` (SQL Sprint 3 20/20, API thật 69/69),
 | Đặt tên nhánh theo WBS, mọi tính năng chính qua PR | PR không có review, có push thẳng `develop`, nhánh tạo từ `main` cũ | Bật branch protection, bắt buộc 1 Approve + CI |
 | Có tài liệu tích hợp, bàn giao, kịch bản demo | Làm trùng chức năng Sprint 3 trên nhiều nhánh | Gán Issue cho từng task, mở PR nháp sớm để cả nhóm thấy |
 | | Commit message mơ hồ, danh tính Git lộn xộn | Áp dụng quy ước `docs/GIT_WORKFLOW.md`, `.mailmap` |
-| `[ĐIỀN]` | `[ĐIỀN]` | `[ĐIỀN]` |
