@@ -6,6 +6,10 @@ Mã trong ngoặc vuông là mã WBS trong kế hoạch dự án; `#N` là số 
 
 ## [Unreleased]
 
+### Added
+- Tài liệu thiết kế: UML (use case, class, sequence, activity, component, deployment), ERD theo nhóm bảng (`docs/design/`).
+- Tài liệu kế hoạch: product vision, product backlog, sprint backlog, user stories (`docs/planning/`).
+
 ## [1.0.0] - 2026-12-18
 
 Bản nộp cuối kỳ: hoàn thiện Sprint 2, Sprint 3 và các tính năng bổ sung.
